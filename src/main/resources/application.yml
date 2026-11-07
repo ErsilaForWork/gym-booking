@@ -6,9 +6,13 @@ spring:
       enum:
         fail-on-numbers-for-enums: true
   datasource:
-    url: jdbc:postgresql://localhost:5432/gym_booking
+    url: jdbc:postgresql://localhost:5433/gym_booking
     username: user
     password: user
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   mail:
     host: localhost
     port: 1025
@@ -16,6 +20,10 @@ spring:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
+logging:
+  level:
+    # PostgreSQL constraint errors can include the rejected field value.
+    org.hibernate.orm.jdbc.error: OFF
 app:
   jwt-secret: ${APP_JWT_SECRET}
   cookie-secure: ${APP_COOKIE_SECURE:false}

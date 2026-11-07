@@ -1,12 +1,15 @@
-package com.gymbooking.auth;
+package com.gymbooking.auth.controller;
 
-import com.gymbooking.common.Api;
+import com.gymbooking.auth.config.JwtCookie;
+import com.gymbooking.auth.dto.LoginRequest;
+import com.gymbooking.auth.dto.RegistrationRequest;
+import com.gymbooking.auth.dto.ResendVerificationRequest;
+import com.gymbooking.auth.model.User;
+import com.gymbooking.auth.service.AuthService;
+import com.gymbooking.common.ApiMessage;
 import com.gymbooking.common.Audit;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -22,24 +25,20 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
 class AuthController {
     private final AuthService auth;
     private final JwtCookie jwt;
 
-    AuthController(AuthService auth, JwtCookie jwt) {
-        this.auth = auth;
-        this.jwt = jwt;
-    }
-
     @PostMapping(path = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<User> register(@Valid @RequestBody Registration request) {
+    ResponseEntity<User> register(@Valid @RequestBody RegistrationRequest request) {
         return signedIn(HttpStatus.CREATED, auth.register(request));
     }
 
     @GetMapping("/verify-email")
-    Api.Message verify(@RequestParam(required = false) String token) {
+    ApiMessage verify(@RequestParam(required = false) String token) {
         auth.verify(token);
-        return new Api.Message("Email verified.");
+        return new ApiMessage("Email verified.");
     }
 
     @RequestMapping(path = "/verify-email", method = RequestMethod.HEAD)
@@ -49,22 +48,22 @@ class AuthController {
     }
 
     @PostMapping(path = "/resend-verification", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Api.Message> resend(@Valid @RequestBody Resend request) {
-        auth.resend(request.email());
-        return ResponseEntity.accepted().body(new Api.Message(
+    ResponseEntity<ApiMessage> resend(@Valid @RequestBody ResendVerificationRequest request) {
+        auth.resend(request.getEmail());
+        return ResponseEntity.accepted().body(new ApiMessage(
                 "If the email needs verification, a link will be sent when available."));
     }
 
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<User> login(@Valid @RequestBody Login request) {
+    ResponseEntity<User> login(@Valid @RequestBody LoginRequest request) {
         User user = auth.login(request);
-        Audit.changed("user_logged_in", user.id(), user.id());
+        Audit.changed("user_logged_in", user.getId(), user.getId());
         return signedIn(HttpStatus.OK, user);
     }
 
     @PostMapping("/logout")
     ResponseEntity<Void> logout(@AuthenticationPrincipal User user) {
-        Audit.changed("user_logged_out", user.id(), user.id());
+        Audit.changed("user_logged_out", user.getId(), user.getId());
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, jwt.clear().toString()).build();
     }
 
@@ -74,25 +73,6 @@ class AuthController {
     }
 
     private ResponseEntity<User> signedIn(HttpStatus status, User user) {
-        return ResponseEntity.status(status).header(HttpHeaders.SET_COOKIE, jwt.issue(user.id()).toString()).body(user);
+        return ResponseEntity.status(status).header(HttpHeaders.SET_COOKIE, jwt.issue(user.getId()).toString()).body(user);
     }
-
-    record Registration(
-            @NotBlank @Email @Size(max = 255) String email,
-            @NotNull @Size(min = 8, max = 72) String password,
-            @NotBlank @Size(max = 100) String firstName,
-            @NotBlank @Size(max = 100) String lastName,
-            @NotBlank @Size(max = 100) String nickName,
-            @NotNull User.Role role) {
-        Registration {
-            firstName = firstName == null ? null : firstName.strip();
-            lastName = lastName == null ? null : lastName.strip();
-            nickName = nickName == null ? null : nickName.strip();
-        }
-    }
-
-    record Login(@NotBlank @Email @Size(max = 255) String email,
-                 @NotNull @Size(min = 1, max = 72) String password) {}
-
-    record Resend(@NotBlank @Email @Size(max = 255) String email) {}
 }

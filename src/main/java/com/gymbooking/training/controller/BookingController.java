@@ -1,9 +1,13 @@
-package com.gymbooking.training;
+package com.gymbooking.training.controller;
 
-import com.gymbooking.auth.User;
-import com.gymbooking.common.Api;
+import com.gymbooking.auth.model.User;
+import com.gymbooking.common.PageRequest;
+import com.gymbooking.common.PageResponse;
+import com.gymbooking.training.model.Booking;
+import com.gymbooking.training.service.TrainingService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,12 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1")
+@RequiredArgsConstructor
 class BookingController {
     private final TrainingService trainings;
-
-    BookingController(TrainingService trainings) {
-        this.trainings = trainings;
-    }
 
     @PostMapping("/trainings/{id}/bookings")
     @ResponseStatus(HttpStatus.CREATED)
@@ -38,7 +39,7 @@ class BookingController {
     }
 
     @GetMapping("/bookings/my")
-    Api.Page<Booking> myBookings(@AuthenticationPrincipal User student, @Valid @ModelAttribute Api.PageRequest page) {
+    PageResponse<Booking> myBookings(@AuthenticationPrincipal User student, @Valid @ModelAttribute PageRequest page) {
         return trainings.studentBookings(student, page);
     }
 }

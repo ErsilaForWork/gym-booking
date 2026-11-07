@@ -1,10 +1,13 @@
-package com.gymbooking.training;
+package com.gymbooking.training.controller;
 
-import com.gymbooking.auth.User;
-import com.gymbooking.auth.UserRepository;
-import com.gymbooking.common.Api;
+import com.gymbooking.auth.model.User;
+import com.gymbooking.auth.service.AuthService;
+import com.gymbooking.common.PageRequest;
+import com.gymbooking.common.PageResponse;
+import com.gymbooking.training.service.TrainingService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,18 +19,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/admin")
+@RequiredArgsConstructor
 class AdminController {
-    private final UserRepository users;
+    private final AuthService auth;
     private final TrainingService trainings;
 
-    AdminController(UserRepository users, TrainingService trainings) {
-        this.users = users;
-        this.trainings = trainings;
-    }
-
     @GetMapping("/users")
-    Api.Page<User> users(@Valid @ModelAttribute Api.PageRequest page) {
-        return users.page(page);
+    PageResponse<User> users(@Valid @ModelAttribute PageRequest page) {
+        return auth.listUsers(page);
     }
 
     @DeleteMapping("/trainings/{id}")

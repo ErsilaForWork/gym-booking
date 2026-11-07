@@ -2,8 +2,8 @@ package com.gymbooking.common;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,21 +23,18 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestControllerAdvice
+@Slf4j
+@RequiredArgsConstructor
 public class ApiErrors {
-    private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
     private final ObjectMapper mapper;
 
-    public ApiErrors(ObjectMapper mapper) {
-        this.mapper = mapper;
-    }
-
-    @ExceptionHandler(Api.Failure.class)
-    public ResponseEntity<Api.Error> business(Api.Failure failure) {
-        return ResponseEntity.status(failure.status()).body(failure.error());
+    @ExceptionHandler(ApiFailure.class)
+    public ResponseEntity<ApiError> business(ApiFailure failure) {
+        return ResponseEntity.status(failure.getStatus()).body(failure.getError());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Api.Error> invalidFields(MethodArgumentNotValidException exception) {
+    public ResponseEntity<ApiError> invalidFields(MethodArgumentNotValidException exception) {
         Map<String, String> fields = new LinkedHashMap<>();
         exception.getBindingResult().getFieldErrors().forEach(error ->
                 fields.putIfAbsent(error.getField(), error.isBindingFailure()
@@ -46,7 +43,7 @@ public class ApiErrors {
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<Api.Error> invalidParameters(HandlerMethodValidationException exception) {
+    public ResponseEntity<ApiError> invalidParameters(HandlerMethodValidationException exception) {
         Map<String, String> fields = new LinkedHashMap<>();
         exception.getParameterValidationResults().forEach(result -> {
             if (result instanceof ParameterErrors nested) {
@@ -61,24 +58,24 @@ public class ApiErrors {
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<Api.Error> invalidType(MethodArgumentTypeMismatchException exception) {
+    public ResponseEntity<ApiError> invalidType(MethodArgumentTypeMismatchException exception) {
         return invalid(Map.of(exception.getName(), "has an invalid value"));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Api.Error> unreadableBody() {
+    public ResponseEntity<ApiError> unreadableBody() {
         return invalid(Map.of());
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Api.Error> other(Exception exception, HttpServletRequest request) {
+    public ResponseEntity<ApiError> other(Exception exception, HttpServletRequest request) {
         if (exception instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()) {
-            Api.Error body = switch (error.getStatusCode().value()) {
-                case 404 -> new Api.Error("NOT_FOUND", "Route not found.");
-                case 405 -> new Api.Error("METHOD_NOT_ALLOWED", "Method is not allowed for this route.");
-                case 406 -> new Api.Error("NOT_ACCEPTABLE", "The API responds with JSON.");
-                case 415 -> new Api.Error("UNSUPPORTED_MEDIA_TYPE", "Send a JSON request body.");
-                default -> new Api.Error("VALIDATION_FAILED", "Check the request body and parameters.");
+            ApiError body = switch (error.getStatusCode().value()) {
+                case 404 -> Api.error("NOT_FOUND", "Route not found.");
+                case 405 -> Api.error("METHOD_NOT_ALLOWED", "Method is not allowed for this route.");
+                case 406 -> Api.error("NOT_ACCEPTABLE", "The API responds with JSON.");
+                case 415 -> Api.error("UNSUPPORTED_MEDIA_TYPE", "Send a JSON request body.");
+                default -> Api.error("VALIDATION_FAILED", "Check the request body and parameters.");
             };
             return ResponseEntity.status(error.getStatusCode()).headers(error.getHeaders())
                     .contentType(MediaType.APPLICATION_JSON).body(body);
@@ -86,20 +83,20 @@ public class ApiErrors {
         return ResponseEntity.internalServerError().body(unexpected(request.getMethod(), exception));
     }
 
-    public Api.Error unexpected(String method, Exception exception) {
+    public ApiError unexpected(String method, Exception exception) {
         String errorId = UUID.randomUUID().toString();
         log.error("Unexpected request error errorId={} method={} type={}",
                 errorId, method, exception.getClass().getName());
-        return new Api.Error("INTERNAL_ERROR", "Unexpected server error. Reference: " + errorId);
+        return Api.error("INTERNAL_ERROR", "Unexpected server error. Reference: " + errorId);
     }
 
-    public void write(HttpServletResponse response, HttpStatus status, Api.Error error) throws IOException {
+    public void write(HttpServletResponse response, HttpStatus status, ApiError error) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         mapper.writeValue(response.getOutputStream(), error);
     }
 
-    private ResponseEntity<Api.Error> invalid(Map<String, String> fields) {
-        return ResponseEntity.badRequest().body(new Api.Error("VALIDATION_FAILED", "Check request fields.", fields));
+    private ResponseEntity<ApiError> invalid(Map<String, String> fields) {
+        return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", "Check request fields.", fields));
     }
 }

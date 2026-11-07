@@ -1,12 +1,16 @@
-package com.gymbooking.training;
+package com.gymbooking.training.controller;
 
-import com.gymbooking.auth.User;
-import com.gymbooking.common.Api;
+import com.gymbooking.auth.model.User;
+import com.gymbooking.common.PageRequest;
+import com.gymbooking.common.PageResponse;
+import com.gymbooking.training.dto.CreateTrainingRequest;
+import com.gymbooking.training.model.Attendee;
+import com.gymbooking.training.model.Training;
+import com.gymbooking.training.model.TrainingStatus;
+import com.gymbooking.training.service.TrainingService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,24 +30,21 @@ import java.time.OffsetDateTime;
 
 @RestController
 @RequestMapping("/api/v1/trainings")
+@RequiredArgsConstructor
 class TrainingController {
     private final TrainingService trainings;
 
-    TrainingController(TrainingService trainings) {
-        this.trainings = trainings;
-    }
-
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Training> create(@AuthenticationPrincipal User trainer, @Valid @RequestBody Create request) {
+    ResponseEntity<Training> create(@AuthenticationPrincipal User trainer, @Valid @RequestBody CreateTrainingRequest request) {
         Training training = trainings.create(trainer, request);
-        return ResponseEntity.created(URI.create("/api/v1/trainings/" + training.id())).body(training);
+        return ResponseEntity.created(URI.create("/api/v1/trainings/" + training.getId())).body(training);
     }
 
     @GetMapping
-    Api.Page<Training> catalog(@RequestParam(defaultValue = "OPEN") Training.Status status,
+    PageResponse<Training> catalog(@RequestParam(defaultValue = "OPEN") TrainingStatus status,
                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                                OffsetDateTime from,
-                               @Valid @ModelAttribute Api.PageRequest page) {
+                               @Valid @ModelAttribute PageRequest page) {
         return trainings.catalog(status, from, page);
     }
 
@@ -53,7 +54,7 @@ class TrainingController {
     }
 
     @GetMapping("/my-published")
-    Api.Page<Training> published(@AuthenticationPrincipal User trainer, @Valid @ModelAttribute Api.PageRequest page) {
+    PageResponse<Training> published(@AuthenticationPrincipal User trainer, @Valid @ModelAttribute PageRequest page) {
         return trainings.published(trainer, page);
     }
 
@@ -63,17 +64,8 @@ class TrainingController {
     }
 
     @GetMapping("/{id}/attendees")
-    Api.Page<BookingRepository.Attendee> attendees(@AuthenticationPrincipal User actor, @PathVariable @Positive long id,
-                                                   @Valid @ModelAttribute Api.PageRequest page) {
+    PageResponse<Attendee> attendees(@AuthenticationPrincipal User actor, @PathVariable @Positive long id,
+                                                   @Valid @ModelAttribute PageRequest page) {
         return trainings.attendees(actor, id, page);
-    }
-
-    record Create(@NotBlank @Size(max = 150) String title, @Size(max = 10_000) String description,
-                  @NotBlank @Size(max = 255) String location, @NotNull OffsetDateTime startTime,
-                  @NotNull OffsetDateTime endTime, @NotNull @Positive Integer maxCapacity) {
-        Create {
-            title = title == null ? null : title.strip();
-            location = location == null ? null : location.strip();
-        }
     }
 }

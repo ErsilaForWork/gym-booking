@@ -1,0 +1,16 @@
+package com.gymbooking.training.model;
+
+import lombok.Value;
+
+import java.time.Instant;
+
+@Value
+public class Booking {
+    long id;
+    long studentId;
+    long trainingId;
+    BookingStatus status;
+    Instant createdAt;
+    Instant updatedAt;
+    Training training;
+}
