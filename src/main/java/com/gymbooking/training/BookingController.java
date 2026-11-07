@@ -1,0 +1,44 @@
+package com.gymbooking.training;
+
+import com.gymbooking.auth.User;
+import com.gymbooking.common.Api;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1")
+class BookingController {
+    private final TrainingService trainings;
+
+    BookingController(TrainingService trainings) {
+        this.trainings = trainings;
+    }
+
+    @PostMapping("/trainings/{id}/bookings")
+    @ResponseStatus(HttpStatus.CREATED)
+    Booking book(@AuthenticationPrincipal User student, @PathVariable @Positive long id) {
+        return trainings.book(student, id);
+    }
+
+    @DeleteMapping("/bookings/{bookingId}")
+    ResponseEntity<Void> cancel(@AuthenticationPrincipal User student, @PathVariable @Positive long bookingId) {
+        trainings.cancelBooking(student, bookingId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/bookings/my")
+    Api.Page<Booking> myBookings(@AuthenticationPrincipal User student, @Valid @ModelAttribute Api.PageRequest page) {
+        return trainings.studentBookings(student, page);
+    }
+}
