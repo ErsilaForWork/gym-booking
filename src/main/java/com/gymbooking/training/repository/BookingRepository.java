@@ -30,5 +30,5 @@ public interface BookingRepository extends JpaRepository<BookingEntity, Long> {
             update BookingEntity b set b.status = CANCELLED, b.updatedAt = :now
             where b.training.id = :trainingId and b.status = CONFIRMED
             """)
-    void cancelForTraining(@Param("trainingId") long trainingId, @Param("now") Instant now);
+    int cancelForTraining(@Param("trainingId") long trainingId, @Param("now") Instant now);
 }

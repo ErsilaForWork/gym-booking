@@ -1,5 +1,6 @@
 package com.gymbooking.common;
 
+import com.gymbooking.common.exception.RequestValidationException;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.Getter;
@@ -34,7 +35,7 @@ public class PageRequest {
         if (offset > Integer.MAX_VALUE) {
             long total = fetch.apply(org.springframework.data.domain.PageRequest.of(0, 1, sort)).getTotalElements();
             if (offset < total) {
-                throw Api.validation("page", "offset exceeds the supported range");
+                throw new RequestValidationException("page", "offset exceeds the supported range");
             }
             return new PageResponse<>(List.of(), page, size, total);
         }

@@ -3,12 +3,15 @@ package com.gymbooking.training.service;
 import com.gymbooking.auth.model.User;
 import com.gymbooking.auth.model.UserRole;
 import com.gymbooking.auth.repository.UserRepository;
-import com.gymbooking.common.Api;
-import com.gymbooking.common.ApiFailure;
-import com.gymbooking.common.Audit;
 import com.gymbooking.common.PageRequest;
 import com.gymbooking.common.PageResponse;
+import com.gymbooking.common.exception.ConflictException;
+import com.gymbooking.common.exception.EntityNotFoundException;
+import com.gymbooking.common.exception.ForbiddenException;
+import com.gymbooking.common.exception.RequestValidationException;
 import com.gymbooking.training.dto.CreateTrainingRequest;
+import com.gymbooking.training.exception.AlreadyBookedException;
+import com.gymbooking.training.exception.TrainingFullException;
 import com.gymbooking.training.mapper.BookingMapper;
 import com.gymbooking.training.mapper.TrainingMapper;
 import com.gymbooking.training.model.Attendee;
@@ -22,6 +25,7 @@ import com.gymbooking.training.repository.BookingReference;
 import com.gymbooking.training.repository.BookingRepository;
 import com.gymbooking.training.repository.TrainingRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -34,6 +38,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class TrainingService {
     private final TrainingRepository trainings;
@@ -49,10 +54,14 @@ public class TrainingService {
         Instant end = date(request.getEndTime(), "endTime");
         Instant now = now();
         if (!start.isAfter(now)) {
-            throw Api.validation("startTime", "must be in the future");
+            log.debug("Rejected training creation because the start time was not in the future [trainerId={}]",
+                    trainer.getId());
+            throw new RequestValidationException("startTime", "must be in the future");
         }
         if (!end.isAfter(start)) {
-            throw Api.validation("endTime", "must be after startTime");
+            log.debug("Rejected training creation because the end time did not follow the start time [trainerId={}]",
+                    trainer.getId());
+            throw new RequestValidationException("endTime", "must be after startTime");
         }
         TrainingEntity training = trainings.save(TrainingEntity.builder()
                 .trainerId(trainer.getId())
@@ -66,7 +75,8 @@ public class TrainingService {
                 .createdAt(now)
                 .updatedAt(now)
                 .build());
-        Audit.changed("training_created", trainer.getId(), training.getId());
+        log.info("Prepared new training [trainingId={}, trainerId={}, capacity={}]",
+                training.getId(), trainer.getId(), training.getMaxCapacity());
         return trainingMapper.toModel(training, now);
     }
 
@@ -105,35 +115,36 @@ public class TrainingService {
         requireManager(actor, training);
         Instant now = now();
         if (training.getStatus() == TrainingStatus.CANCELLED) {
+            log.debug("Skipped cancellation for an already cancelled training [trainingId={}]", id);
             return trainingMapper.toModel(training, now);
         }
-        if (!openForChanges(training, now)) {
-            throw Api.conflict("TRAINING_NOT_CANCELLABLE", "Only upcoming open trainings can be cancelled.");
-        }
-        bookings.cancelForTraining(id, now);
+        requireUpcoming(training, now, "TRAINING_NOT_CANCELLABLE", "The training cannot be cancelled");
+        int cancelledBookings = bookings.cancelForTraining(id, now);
         training.cancel(now);
-        Audit.changed("training_cancelled", actor.getId(), id);
+        log.info("Marked training as cancelled [trainingId={}, actorId={}, cancelledBookings={}]",
+                id, actor.getId(), cancelledBookings);
         return trainingMapper.toModel(training, now);
     }
 
     @Transactional
     public void delete(User admin, long id) {
         trainings.delete(lock(id));
-        Audit.changed("training_deleted", admin.getId(), id);
+        log.info("Marked training for deletion [trainingId={}, adminId={}]", id, admin.getId());
     }
 
     @Transactional
     public Booking book(User student, long trainingId) {
         TrainingEntity training = lock(trainingId);
         Instant now = now();
-        if (!openForChanges(training, now)) {
-            throw Api.conflict("TRAINING_NOT_BOOKABLE", "Only upcoming open trainings can be booked.");
-        }
+        requireUpcoming(training, now, "TRAINING_NOT_BOOKABLE", "A booking cannot be created");
         if (bookings.existsByTrainingIdAndStudentIdAndStatus(trainingId, student.getId(), BookingStatus.CONFIRMED)) {
-            throw alreadyBooked();
+            log.debug("Rejected duplicate booking [trainingId={}, studentId={}]", trainingId, student.getId());
+            throw new AlreadyBookedException(trainingId);
         }
         if (training.getBookedCount() >= training.getMaxCapacity()) {
-            throw Api.conflict("TRAINING_FULL", "This training has no available seats.");
+            log.debug("Rejected booking because the training was full [trainingId={}, studentId={}, capacity={}]",
+                    trainingId, student.getId(), training.getMaxCapacity());
+            throw new TrainingFullException(trainingId);
         }
         BookingEntity booking = bookings.save(BookingEntity.builder()
                 .training(training)
@@ -143,28 +154,32 @@ public class TrainingService {
                 .updatedAt(now)
                 .build());
         training.changeBookedCount(1, now);
-        Audit.changed("booking_created", student.getId(), booking.getId());
+        log.info("Prepared new booking [bookingId={}, trainingId={}, studentId={}, bookedCount={}]",
+                booking.getId(), trainingId, student.getId(), training.getBookedCount());
         return bookingMapper.toModel(booking, now);
     }
 
     @Transactional
     public void cancelBooking(User student, long id) {
-        BookingReference reference = bookings.findReferenceById(id).orElseThrow(() -> Api.notFound("Booking"));
+        BookingReference reference = bookings.findReferenceById(id)
+                .orElseThrow(() -> missingEntity("Booking", id));
         if (reference.getStudentId() != student.getId()) {
-            throw Api.forbidden();
+            log.debug("Rejected booking cancellation because the student was not the owner [bookingId={}, studentId={}]",
+                    id, student.getId());
+            throw new ForbiddenException("ACCESS_DENIED", "Only the student who made this booking can cancel it.");
         }
         TrainingEntity training = lock(reference.getTrainingId());
-        BookingEntity current = bookings.findById(id).orElseThrow(() -> Api.notFound("Booking"));
+        BookingEntity current = bookings.findById(id).orElseThrow(() -> missingEntity("Booking", id));
         if (current.getStatus() == BookingStatus.CANCELLED) {
+            log.debug("Skipped cancellation for an already cancelled booking [bookingId={}]", id);
             return;
         }
         Instant now = now();
-        if (!openForChanges(training, now)) {
-            throw Api.conflict("BOOKING_NOT_CANCELLABLE", "Only bookings for upcoming open trainings can be cancelled.");
-        }
+        requireUpcoming(training, now, "BOOKING_NOT_CANCELLABLE", "The booking cannot be cancelled");
         current.cancel(now);
         training.changeBookedCount(-1, now);
-        Audit.changed("booking_cancelled", student.getId(), id);
+        log.info("Marked booking as cancelled [bookingId={}, trainingId={}, studentId={}, bookedCount={}]",
+                id, training.getId(), student.getId(), training.getBookedCount());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -176,25 +191,39 @@ public class TrainingService {
     }
 
     private TrainingEntity lock(long id) {
-        return trainings.findLockedById(id).orElseThrow(() -> Api.notFound("Training"));
+        return trainings.findLockedById(id).orElseThrow(() -> missingEntity("Training", id));
     }
 
     private TrainingEntity training(long id) {
-        return trainings.findById(id).orElseThrow(() -> Api.notFound("Training"));
+        return trainings.findById(id).orElseThrow(() -> missingEntity("Training", id));
+    }
+
+    private static EntityNotFoundException missingEntity(String entity, long id) {
+        log.debug("Did not find requested entity [entity={}, id={}]", entity, id);
+        return new EntityNotFoundException(entity, id);
     }
 
     private static void requireManager(User actor, TrainingEntity training) {
         if (actor.getRole() != UserRole.ADMIN && training.getTrainerId() != actor.getId()) {
-            throw Api.forbidden();
+            log.debug("Denied training management to a non-owner [trainingId={}, actorId={}, role={}]",
+                    training.getId(), actor.getId(), actor.getRole());
+            throw new ForbiddenException("ACCESS_DENIED",
+                    "Only the trainer who published this training or an administrator can perform this operation.");
         }
     }
 
-    private static boolean openForChanges(TrainingEntity training, Instant now) {
-        return training.getStatus() == TrainingStatus.OPEN && training.getStartTime().isAfter(now);
-    }
-
-    private static ApiFailure alreadyBooked() {
-        return Api.conflict("ALREADY_BOOKED", "You already have an active booking for this training.");
+    private static void requireUpcoming(TrainingEntity training, Instant now, String code, String operation) {
+        String subject = operation + " because training " + training.getId();
+        if (training.getStatus() != TrainingStatus.OPEN) {
+            log.debug("Rejected operation because the training was not open [trainingId={}, status={}, code={}]",
+                    training.getId(), training.getStatus(), code);
+            throw new ConflictException(code, subject + " has status " + training.getStatus() + ".");
+        }
+        if (!training.getStartTime().isAfter(now)) {
+            log.debug("Rejected operation because the training had already started [trainingId={}, code={}]",
+                    training.getId(), code);
+            throw new ConflictException(code, subject + " has already started.");
+        }
     }
 
     private Instant now() {
@@ -204,7 +233,7 @@ public class TrainingService {
     private static Instant date(OffsetDateTime value, String field) {
         OffsetDateTime utc = value.withOffsetSameInstant(ZoneOffset.UTC);
         if (utc.getYear() < 1 || utc.getYear() > 9999) {
-            throw Api.validation(field, "must fall in the UTC year range 0001–9999");
+            throw new RequestValidationException(field, "must fall in the UTC year range 0001–9999");
         }
         return utc.toInstant().truncatedTo(ChronoUnit.MICROS);
     }

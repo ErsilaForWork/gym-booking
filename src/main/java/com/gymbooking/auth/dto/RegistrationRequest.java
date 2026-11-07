@@ -1,6 +1,5 @@
 package com.gymbooking.auth.dto;
 
-import com.gymbooking.auth.model.UserRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -35,7 +34,7 @@ public class RegistrationRequest {
     private String nickName;
 
     @NotNull
-    private UserRole role;
+    private RegistrationRole role;
 
     public void setFirstName(String firstName) {
         this.firstName = firstName == null ? null : firstName.strip();

@@ -1,14 +1,14 @@
 package com.gymbooking.auth.service;
 
 import com.gymbooking.auth.config.AuthProperties;
-import com.gymbooking.auth.model.User;
-import com.gymbooking.common.Audit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @Component
@@ -19,29 +19,30 @@ class VerificationMail {
     private final TaskExecutor executor;
     private final AuthProperties properties;
 
-    void sendAfterCommit(User user, String token) {
-        Audit.afterCommit(() -> {
-            try {
-                executor.execute(() -> send(user, token));
-            } catch (RuntimeException failure) {
-                log.warn("Verification email enqueue failed userId={} type={}", user.getId(), failure.getClass().getName());
-            }
-        });
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void queue(VerificationEmailRequested request) {
+        try {
+            executor.execute(() -> send(request));
+        } catch (RuntimeException failure) {
+            log.warn("Failed to queue verification email [userId={}, exception={}]", request.getUserId(),
+                    failure.getClass().getSimpleName());
+        }
     }
 
-    private void send(User user, String token) {
+    private void send(VerificationEmailRequested request) {
         try {
             String link = UriComponentsBuilder.fromUriString(properties.getPublicBaseUrl())
-                    .pathSegment("api", "v1", "auth", "verify-email").queryParam("token", token).toUriString();
+                    .pathSegment("api", "v1", "auth", "verify-email").queryParam("token", request.getToken()).toUriString();
             SimpleMailMessage message = new SimpleMailMessage();
             message.setFrom(properties.getMailFrom());
-            message.setTo(user.getEmail());
+            message.setTo(request.getEmail());
             message.setSubject("Confirm your Gym Booking email");
             message.setText("Confirm your email within 24 hours:\n\n" + link);
             sender.send(message);
-            log.info("Verification email sent userId={}", user.getId());
+            log.info("Sent verification email [userId={}]", request.getUserId());
         } catch (RuntimeException failure) {
-            log.warn("Verification email failed userId={} type={}", user.getId(), failure.getClass().getName());
+            log.warn("Failed to send verification email [userId={}, exception={}]", request.getUserId(),
+                    failure.getClass().getSimpleName());
         }
     }
 }

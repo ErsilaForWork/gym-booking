@@ -7,9 +7,9 @@ import com.gymbooking.auth.dto.ResendVerificationRequest;
 import com.gymbooking.auth.model.User;
 import com.gymbooking.auth.service.AuthService;
 import com.gymbooking.common.ApiMessage;
-import com.gymbooking.common.Audit;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
+@Slf4j
 class AuthController {
     private final AuthService auth;
     private final JwtCookie jwt;
@@ -57,13 +58,14 @@ class AuthController {
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<User> login(@Valid @RequestBody LoginRequest request) {
         User user = auth.login(request);
-        Audit.changed("user_logged_in", user.getId(), user.getId());
-        return signedIn(HttpStatus.OK, user);
+        ResponseEntity<User> response = signedIn(HttpStatus.OK, user);
+        log.info("Signed in user [userId={}, role={}]", user.getId(), user.getRole());
+        return response;
     }
 
     @PostMapping("/logout")
     ResponseEntity<Void> logout(@AuthenticationPrincipal User user) {
-        Audit.changed("user_logged_out", user.getId(), user.getId());
+        log.info("Signed out user [userId={}]", user.getId());
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, jwt.clear().toString()).build();
     }
 

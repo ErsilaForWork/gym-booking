@@ -1,17 +1,17 @@
 package com.gymbooking.auth.config;
 
+import com.gymbooking.auth.exception.EmailNotVerifiedException;
 import com.gymbooking.auth.mapper.UserMapper;
 import com.gymbooking.auth.model.User;
 import com.gymbooking.auth.repository.UserRepository;
-import com.gymbooking.auth.service.AuthService;
-import com.gymbooking.common.Api;
-import com.gymbooking.common.ApiError;
-import com.gymbooking.common.ApiErrors;
+import com.gymbooking.common.GlobalExceptionHandler;
+import com.gymbooking.common.exception.BadRequestException;
+import com.gymbooking.common.exception.ForbiddenException;
+import com.gymbooking.common.exception.UnauthorizedException;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
@@ -46,8 +46,6 @@ import java.util.List;
 @EnableConfigurationProperties(AuthProperties.class)
 class SecurityConfig {
     private static final String API = "/api/v1";
-    private static final ApiError AUTHENTICATION_REQUIRED =
-            Api.error("AUTHENTICATION_REQUIRED", "Sign in to continue.");
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -71,15 +69,15 @@ class SecurityConfig {
     }
 
     @Bean
-    WebSecurityCustomizer rejectedRequests(ApiErrors errors) {
+    WebSecurityCustomizer rejectedRequests(GlobalExceptionHandler errors) {
         return web -> web.requestRejectedHandler((request, response, exception) ->
-                errors.write(response, HttpStatus.BAD_REQUEST,
-                        Api.error("VALIDATION_FAILED", "The request is invalid.")));
+                errors.write(request, response, new BadRequestException("VALIDATION_FAILED",
+                        "The HTTP request was rejected. Check the request path and headers.")));
     }
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, JwtCookie jwt, UserRepository users, UserMapper userMapper,
-                                    ApiErrors errors, ObjectMapper mapper, AuthProperties properties) {
+                                    GlobalExceptionHandler errors, ObjectMapper mapper, AuthProperties properties) {
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -88,12 +86,14 @@ class SecurityConfig {
                 .headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)))
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, exception) ->
-                                errors.write(response, HttpStatus.UNAUTHORIZED, AUTHENTICATION_REQUIRED))
+                                errors.write(request, response, new UnauthorizedException("AUTHENTICATION_REQUIRED",
+                                        "A valid jwt_token cookie is required. Sign in and retry.")))
                         .accessDeniedHandler((request, response, exception) -> {
                             Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-                            ApiError error = principal instanceof User user && !user.isVerified()
-                                    ? AuthService.emailNotVerified().getError() : Api.forbidden().getError();
-                            errors.write(response, HttpStatus.FORBIDDEN, error);
+                            ForbiddenException error = principal instanceof User user && !user.isVerified()
+                                    ? new EmailNotVerifiedException()
+                                    : new ForbiddenException("ACCESS_DENIED", "Your role cannot access this endpoint.");
+                            errors.write(request, response, error);
                         }))
                 .authorizeHttpRequests(rules -> rules
                         .requestMatchers(HttpMethod.POST, API + "/auth/register", API + "/auth/login",
