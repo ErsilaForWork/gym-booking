@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: "optional:file:./.env[.properties]"
   jackson:
     deserialization:
       accept-float-as-int: false
@@ -7,19 +9,26 @@ spring:
         fail-on-numbers-for-enums: true
   datasource:
     url: jdbc:postgresql://localhost:5433/gym_booking
-    username: user
-    password: user
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
   mail:
-    host: localhost
-    port: 1025
+    host: ${SMTP_HOST:smtp.mail.ru}
+    port: ${SMTP_PORT:465}
+    username: ${SENDING_EMAIL}
+    password: ${EMAIL_PASSWORD}
     properties:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
+      mail.smtp.auth: true
+      mail.smtp.ssl.enable: ${SMTP_SSL:true}
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${SMTP_STARTTLS:false}
 logging:
   level:
     # PostgreSQL constraint errors can include the rejected field value.
@@ -29,4 +38,4 @@ app:
   cookie-secure: ${APP_COOKIE_SECURE:false}
   public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
   allowed-origins: ${APP_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
-  mail-from: ${APP_MAIL_FROM:no-reply@gym-booking.local}
+  mail-from: ${SENDING_EMAIL}

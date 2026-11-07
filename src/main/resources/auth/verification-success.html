@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile verified | Gym Booking</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #eef3f1;
+      color: #172721;
+      font: 1rem/1.6 system-ui, sans-serif;
+    }
+    main {
+      width: min(100%, 480px);
+      padding: clamp(26px, 7vw, 48px);
+      border: 1px solid #dce6e1;
+      border-radius: 20px;
+      background: #fff;
+      box-shadow: 0 12px 36px #12372b14;
+    }
+    .brand {
+      margin: 0 0 24px;
+      color: #146447;
+      font-size: 0.8rem;
+      font-weight: 750;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .check {
+      display: grid;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      border-radius: 50%;
+      background: #daf3e5;
+      color: #146447;
+      font-size: 1.5rem;
+      font-weight: 750;
+    }
+    h1 { margin: 16px 0 8px; font-size: clamp(1.8rem, 6vw, 2.4rem); line-height: 1.15; }
+    p { margin: 0; color: #40554b; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="brand">Gym Booking</p>
+    <span class="check" aria-hidden="true">&#10003;</span>
+    <h1>Profile verified</h1>
+    <p>Your profile was successfully verified. You can close this page and return to Gym Booking.</p>
+  </main>
+</body>
+</html>

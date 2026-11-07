@@ -39,7 +39,7 @@ public class UserEntity {
     @Column(nullable = false, length = 100)
     private String lastName;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, length = 100, unique = true)
     private String nickName;
 
     @Convert(converter = UserRoleConverter.class)

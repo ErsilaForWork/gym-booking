@@ -27,7 +27,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -112,7 +111,7 @@ class SecurityConfig {
                         .requestMatchers(API + "/trainings", API + "/trainings/**")
                         .hasAnyRole("STUDENT", "TRAINER", "ADMIN")
                         .anyRequest().authenticated())
-                .addFilterBefore(corsFilter(properties.getAllowedOrigins(), mapper), CsrfFilter.class)
+                .addFilterAt(corsFilter(properties.getAllowedOrigins(), mapper), CorsFilter.class)
                 .addFilterBefore(new CookieFilter(jwt, users, userMapper, errors), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
@@ -122,7 +121,7 @@ class SecurityConfig {
         config.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::strip)
                 .filter(origin -> !origin.isEmpty()).toList());
         config.setAllowedMethods(List.of("GET", "HEAD", "POST", "PATCH", "DELETE"));
-        config.setAllowedHeaders(List.of("Content-Type", CookieFilter.REQUEST_HEADER));
+        config.setAllowedHeaders(List.of("Content-Type", "X-Requested-With"));
         config.setExposedHeaders(List.of("Location"));
         config.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

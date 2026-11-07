@@ -6,6 +6,7 @@ import com.gymbooking.auth.exception.EmailAlreadyRegisteredException;
 import com.gymbooking.auth.exception.EmailNotVerifiedException;
 import com.gymbooking.auth.exception.InvalidCredentialsException;
 import com.gymbooking.auth.exception.InvalidVerificationTokenException;
+import com.gymbooking.auth.exception.NicknameAlreadyTakenException;
 import com.gymbooking.auth.mapper.UserMapper;
 import com.gymbooking.auth.model.EmailVerificationEntity;
 import com.gymbooking.auth.model.User;
@@ -79,10 +80,16 @@ public class AuthService {
         try {
             users.saveAndFlush(account);
         } catch (DataIntegrityViolationException failure) {
-            if (failure.getCause() instanceof ConstraintViolationException violation
-                    && "users_email_key".equals(violation.getConstraintName())) {
-                log.debug("Rejected registration because the email was already registered");
-                throw new EmailAlreadyRegisteredException();
+            if (failure.getCause() instanceof ConstraintViolationException violation) {
+                String constraint = violation.getConstraintName();
+                if ("users_email_key".equals(constraint)) {
+                    log.debug("Rejected registration because the email was already registered");
+                    throw new EmailAlreadyRegisteredException();
+                }
+                if ("uq_users_nick_name".equals(constraint)) {
+                    log.debug("Rejected registration because the nickname was already taken");
+                    throw new NicknameAlreadyTakenException();
+                }
             }
             throw failure;
         }

@@ -10,6 +10,9 @@ import com.gymbooking.common.ApiMessage;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @Slf4j
 class AuthController {
+    private static final Resource VERIFICATION_SUCCESS_PAGE = new ClassPathResource("auth/verification-success.html");
     private final AuthService auth;
     private final JwtCookie jwt;
 
@@ -36,10 +40,18 @@ class AuthController {
         return signedIn(HttpStatus.CREATED, auth.register(request));
     }
 
-    @GetMapping("/verify-email")
-    ApiMessage verify(@RequestParam(required = false) String token) {
+    @GetMapping(path = "/verify-email", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<ApiMessage> verify(@RequestParam(required = false) String token) {
         auth.verify(token);
-        return new ApiMessage("Email verified.");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.ACCEPT)
+                .body(new ApiMessage("Your profile was successfully verified. You can return to Gym Booking."));
+    }
+
+    @GetMapping(path = "/verify-email", produces = MediaType.TEXT_HTML_VALUE)
+    ResponseEntity<Resource> verifyInBrowser(@RequestParam(required = false) String token) {
+        auth.verify(token);
+        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
+                .cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.ACCEPT).body(VERIFICATION_SUCCESS_PAGE);
     }
 
     @RequestMapping(path = "/verify-email", method = RequestMethod.HEAD)
