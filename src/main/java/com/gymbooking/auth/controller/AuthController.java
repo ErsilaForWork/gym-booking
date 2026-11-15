@@ -4,6 +4,7 @@ import com.gymbooking.auth.config.JwtCookie;
 import com.gymbooking.auth.dto.LoginRequest;
 import com.gymbooking.auth.dto.RegistrationRequest;
 import com.gymbooking.auth.dto.ResendVerificationRequest;
+import com.gymbooking.auth.dto.UpdateProfileRequest;
 import com.gymbooking.auth.model.User;
 import com.gymbooking.auth.service.AuthService;
 import com.gymbooking.common.ApiMessage;
@@ -19,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -84,6 +86,11 @@ class AuthController {
     @GetMapping("/me")
     User me(@AuthenticationPrincipal User user) {
         return user;
+    }
+
+    @PatchMapping(path = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
+    User updateMe(@AuthenticationPrincipal User user, @RequestBody UpdateProfileRequest request) {
+        return auth.updateProfile(user.getId(), request);
     }
 
     private ResponseEntity<User> signedIn(HttpStatus status, User user) {

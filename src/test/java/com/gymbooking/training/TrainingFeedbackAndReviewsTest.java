@@ -2,6 +2,7 @@ package com.gymbooking.training;
 
 import com.gymbooking.GymBookingApplication;
 import com.gymbooking.auth.config.JwtCookie;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +12,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -72,8 +75,16 @@ class TrainingFeedbackAndReviewsTest {
         sql("CREATE SCHEMA " + SCHEMA);
         String isolatedUrl = URL + (URL.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA;
         SpringApplication app = new SpringApplication(GymBookingApplication.class);
-        app.addInitializers(application -> ((GenericApplicationContext) application).registerBean(
-                "testClock", Clock.class, () -> CLOCK, definition -> definition.setPrimary(true)));
+        app.addInitializers(application -> {
+            var beans = (GenericApplicationContext) application;
+            beans.registerBean("testClock", Clock.class, () -> CLOCK, definition -> definition.setPrimary(true));
+            beans.registerBean("testMailSender", JavaMailSender.class, () -> new JavaMailSenderImpl() {
+                @Override
+                public void send(MimeMessage message) {
+                    // Keep registration tests local to this application.
+                }
+            });
+        });
         context = app.run("--server.address=127.0.0.1", "--server.port=0", "--spring.config.location=classpath:/",
                 "--spring.datasource.url=" + isolatedUrl, "--spring.datasource.username=" + USER,
                 "--spring.datasource.password=" + PASSWORD, "--spring.flyway.default-schema=" + SCHEMA,
@@ -341,6 +352,83 @@ class TrainingFeedbackAndReviewsTest {
         sqlState("23514", reviewInsert + "(" + trainer + "," + otherStudent + ",4,repeat('x',2001)" + times);
         sqlState("23514", reviewInsert + "(" + trainer + "," + trainer + ",4,'Self review'" + times);
         sqlState("23503", reviewInsert + "(999999," + otherStudent + ",4,'Valid'" + times);
+    }
+
+    @Test
+    void profileRenameIsCaseSensitiveAndUpdatesExistingAttendeesAndReviewAuthors() throws Exception {
+        String profile = "/auth/me";
+        long training = training("COMPLETED", 1);
+        booking(training, student, "CONFIRMED");
+        String reviews = "/trainers/" + trainer + "/reviews";
+        request("POST", reviews, student, REVIEW, 201);
+
+        request("PATCH", profile, student, "{\"nickName\":\"Ersultan\"}", 200);
+        request("PATCH", profile, otherStudent, "{\"nickName\":\"ersultan\"}", 200);
+        JsonNode before = request("GET", profile, student, null, 200);
+        CLOCK.instant = END.plusSeconds(5);
+        error("PATCH", profile, student, """
+                {"firstName":"Әлихан","nickName":"ersultan"}
+                """, 409, "NICKNAME_ALREADY_TAKEN");
+        assertEquals(before, request("GET", profile, student, null, 200));
+
+        JsonNode updated = request("PATCH", profile, student, """
+                {"firstName":"Ерсұлтан","nickName":"Renamed_"}
+                """, 200);
+        assertEquals(student, updated.path("id").longValue());
+        assertEquals(CLOCK.instant(), Instant.parse(updated.path("updatedAt").stringValue()));
+        assertEquals(updated, request("GET", profile, student, null, 200));
+        request("PATCH", profile, otherStudent, "{\"nickName\":\"Ersultan\"}", 200);
+
+        var attendee = request("GET", "/trainings/" + training + "/attendees", trainer, null, 200)
+                .path("items").get(0);
+        assertEquals(student, attendee.path("studentId").longValue());
+        assertEquals("Ерсұлтан", attendee.path("firstName").stringValue());
+        assertEquals("Renamed_", attendee.path("nickName").stringValue());
+        var author = request("GET", reviews, trainer, null, 200).path("items").get(0).path("author");
+        assertEquals(student, author.path("id").longValue());
+        assertEquals("Ерсұлтан", author.path("firstName").stringValue());
+        assertEquals("Renamed_", author.path("nickName").stringValue());
+    }
+
+    @Test
+    void registrationAndRenameCompeteForOneNickname() throws Exception {
+        JsonNode before = request("GET", "/auth/me", student, null, 200);
+        var rename = HTTP.sendAsync(build("PATCH", "/auth/me", student, """
+                {"lastName":"Серік","nickName":"RaceNickname"}
+                """), HttpResponse.BodyHandlers.ofString());
+        var register = HTTP.sendAsync(build("POST", "/auth/register", null, """
+                {"email":"profile-race@example.test","password":"R8!mK2$vN","firstName":"Alex",
+                 "lastName":"Smith","nickName":"RaceNickname","role":"STUDENT"}
+                """), HttpResponse.BodyHandlers.ofString());
+
+        var patchResult = rename.get(20, TimeUnit.SECONDS);
+        var registerResult = register.get(20, TimeUnit.SECONDS);
+        if (patchResult.statusCode() == 200) {
+            assertEquals(409, registerResult.statusCode());
+            assertEquals("NICKNAME_ALREADY_TAKEN", json.readTree(registerResult.body()).path("code").stringValue());
+            assertEquals("RaceNickname", request("GET", "/auth/me", student, null, 200).path("nickName").stringValue());
+        } else {
+            assertEquals(201, registerResult.statusCode());
+            assertEquals(409, patchResult.statusCode());
+            assertEquals("NICKNAME_ALREADY_TAKEN", json.readTree(patchResult.body()).path("code").stringValue());
+            assertEquals(before, request("GET", "/auth/me", student, null, 200));
+        }
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM users WHERE nick_name = 'RaceNickname'", Integer.class));
+    }
+
+    @Test
+    void concurrentProfilePatchesRetainChangesToDifferentFields() throws Exception {
+        var first = HTTP.sendAsync(build("PATCH", "/auth/me", student, """
+                {"firstName":"Әлихан"}
+                """), HttpResponse.BodyHandlers.discarding());
+        var second = HTTP.sendAsync(build("PATCH", "/auth/me", student, """
+                {"lastName":"Серік"}
+                """), HttpResponse.BodyHandlers.discarding());
+        assertEquals(200, first.get(20, TimeUnit.SECONDS).statusCode());
+        assertEquals(200, second.get(20, TimeUnit.SECONDS).statusCode());
+        var profile = request("GET", "/auth/me", student, null, 200);
+        assertEquals("Әлихан", profile.path("firstName").stringValue());
+        assertEquals("Серік", profile.path("lastName").stringValue());
     }
 
     private static long user(String role, boolean verified) {

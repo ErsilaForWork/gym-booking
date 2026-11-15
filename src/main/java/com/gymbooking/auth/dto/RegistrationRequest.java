@@ -7,6 +7,14 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -17,34 +25,36 @@ public class RegistrationRequest {
     @Size(max = 255)
     private String email;
 
-    @NotNull
-    @Size(min = 8, max = 72)
+    @JsonDeserialize(using = Text.class)
     private String password;
 
-    @NotBlank
-    @Size(max = 100)
+    @JsonDeserialize(using = Text.class)
     private String firstName;
 
-    @NotBlank
-    @Size(max = 100)
+    @JsonDeserialize(using = Text.class)
     private String lastName;
 
-    @NotBlank
-    @Size(max = 100)
+    @JsonDeserialize(using = Text.class)
     private String nickName;
 
     @NotNull
     private RegistrationRole role;
 
-    public void setFirstName(String firstName) {
-        this.firstName = firstName == null ? null : firstName.strip();
+    public ProfileFields validatedProfile() {
+        Map<String, String> submitted = new LinkedHashMap<>();
+        submitted.put("firstName", firstName);
+        submitted.put("lastName", lastName);
+        submitted.put("nickName", nickName);
+        return ProfileFields.validate(submitted, new LinkedHashMap<>());
     }
 
-    public void setLastName(String lastName) {
-        this.lastName = lastName == null ? null : lastName.strip();
-    }
-
-    public void setNickName(String nickName) {
-        this.nickName = nickName == null ? null : nickName.strip();
+    static final class Text extends ValueDeserializer<String> {
+        @Override
+        public String deserialize(JsonParser parser, DeserializationContext context) {
+            if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+                return context.reportInputMismatch(String.class, "Expected a string.");
+            }
+            return parser.getString();
+        }
     }
 }

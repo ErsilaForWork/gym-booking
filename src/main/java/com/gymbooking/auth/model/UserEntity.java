@@ -15,6 +15,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.Objects;
 
 @Entity
 @Getter
@@ -58,5 +59,20 @@ public class UserEntity {
     public void verify(Instant now) {
         verified = true;
         updatedAt = now;
+    }
+
+    public boolean editProfile(String firstName, String lastName, String nickName, Instant now) {
+        String nextFirstName = Objects.requireNonNullElse(firstName, this.firstName);
+        String nextLastName = Objects.requireNonNullElse(lastName, this.lastName);
+        String nextNickName = Objects.requireNonNullElse(nickName, this.nickName);
+        if (nextFirstName.equals(this.firstName) && nextLastName.equals(this.lastName)
+                && nextNickName.equals(this.nickName)) {
+            return false;
+        }
+        this.firstName = nextFirstName;
+        this.lastName = nextLastName;
+        this.nickName = nextNickName;
+        updatedAt = now;
+        return true;
     }
 }

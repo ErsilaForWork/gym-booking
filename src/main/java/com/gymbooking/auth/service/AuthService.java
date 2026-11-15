@@ -1,7 +1,9 @@
 package com.gymbooking.auth.service;
 
 import com.gymbooking.auth.dto.LoginRequest;
+import com.gymbooking.auth.dto.ProfileFields;
 import com.gymbooking.auth.dto.RegistrationRequest;
+import com.gymbooking.auth.dto.UpdateProfileRequest;
 import com.gymbooking.auth.exception.EmailAlreadyRegisteredException;
 import com.gymbooking.auth.exception.EmailNotVerifiedException;
 import com.gymbooking.auth.exception.InvalidCredentialsException;
@@ -17,6 +19,7 @@ import com.gymbooking.auth.repository.UserRepository;
 import com.gymbooking.common.PageRequest;
 import com.gymbooking.common.PageResponse;
 import com.gymbooking.common.exception.RequestValidationException;
+import com.gymbooking.common.exception.UnauthorizedException;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,14 +68,15 @@ public class AuthService {
 
     @Transactional
     public User register(RegistrationRequest request) {
-        validatePasswordBytes(request.getPassword());
+        ProfileFields profile = request.validatedProfile();
+        PasswordPolicyValidator.validate(request.getPassword());
         Instant now = now();
         UserEntity account = UserEntity.builder()
                 .email(normalizeEmail(request.getEmail()))
                 .passwordHash(passwords.encode(request.getPassword()))
-                .firstName(request.getFirstName())
-                .lastName(request.getLastName())
-                .nickName(request.getNickName())
+                .firstName(profile.firstName())
+                .lastName(profile.lastName())
+                .nickName(profile.nickName())
                 .role(UserRole.valueOf(request.getRole().name()))
                 .createdAt(now)
                 .updatedAt(now)
@@ -80,23 +84,31 @@ public class AuthService {
         try {
             users.saveAndFlush(account);
         } catch (DataIntegrityViolationException failure) {
-            if (failure.getCause() instanceof ConstraintViolationException violation) {
-                String constraint = violation.getConstraintName();
-                if ("users_email_key".equals(constraint)) {
-                    log.debug("Rejected registration because the email was already registered");
-                    throw new EmailAlreadyRegisteredException();
-                }
-                if ("uq_users_nick_name".equals(constraint)) {
-                    log.debug("Rejected registration because the nickname was already taken");
-                    throw new NicknameAlreadyTakenException();
-                }
-            }
-            throw failure;
+            throw userConflict(failure);
         }
         User user = userMapper.toModel(account);
         issueVerification(user, null, now);
         log.info("Prepared user registration [userId={}, role={}]", user.getId(), user.getRole());
         return user;
+    }
+
+    @Transactional
+    public User updateProfile(long userId, UpdateProfileRequest request) {
+        ProfileFields profile = request.validatedProfile();
+        UserEntity account = users.findLockedById(userId)
+                .orElseThrow(() -> new UnauthorizedException("AUTHENTICATION_REQUIRED",
+                        "A valid jwt_token cookie is required. Sign in and retry."));
+        if (!account.isVerified()) {
+            throw new EmailNotVerifiedException();
+        }
+        if (account.editProfile(profile.firstName(), profile.lastName(), profile.nickName(), now())) {
+            try {
+                users.flush();
+            } catch (DataIntegrityViolationException failure) {
+                throw userConflict(failure);
+            }
+        }
+        return userMapper.toModel(account);
     }
 
     public User login(LoginRequest request) {
@@ -181,6 +193,21 @@ public class AuthService {
     private static InvalidVerificationTokenException rejectedVerification(String reason) {
         log.debug("Rejected email verification [reason={}]", reason);
         return new InvalidVerificationTokenException();
+    }
+
+    private static RuntimeException userConflict(DataIntegrityViolationException failure) {
+        for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) {
+                String constraint = violation.getConstraintName();
+                if ("users_email_key".equals(constraint)) {
+                    return new EmailAlreadyRegisteredException();
+                }
+                if ("uq_users_nick_name".equals(constraint)) {
+                    return new NicknameAlreadyTakenException();
+                }
+            }
+        }
+        return failure;
     }
 
     private Instant now() {

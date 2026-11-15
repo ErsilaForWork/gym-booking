@@ -101,6 +101,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.HEAD, API + "/auth/verify-email").permitAll()
                         .requestMatchers(HttpMethod.POST, API + "/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, API + "/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, API + "/auth/me").hasAnyRole("STUDENT", "TRAINER", "ADMIN")
                         .requestMatchers(API + "/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, API + "/trainings").hasRole("TRAINER")
                         .requestMatchers(HttpMethod.POST, API + "/trainings/{id}/bookings").hasRole("STUDENT")
