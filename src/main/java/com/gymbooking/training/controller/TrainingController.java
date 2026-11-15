@@ -63,6 +63,11 @@ class TrainingController {
         return trainings.cancel(actor, id);
     }
 
+    @PatchMapping("/{id}/complete")
+    Training complete(@AuthenticationPrincipal User actor, @PathVariable @Positive long id) {
+        return trainings.complete(actor, id);
+    }
+
     @GetMapping("/{id}/attendees")
     PageResponse<Attendee> attendees(@AuthenticationPrincipal User actor, @PathVariable @Positive long id,
                                                    @Valid @ModelAttribute PageRequest page) {

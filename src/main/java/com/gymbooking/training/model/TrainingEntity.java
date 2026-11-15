@@ -67,6 +67,11 @@ public class TrainingEntity {
         updatedAt = now;
     }
 
+    public void complete(Instant now) {
+        status = TrainingStatus.COMPLETED;
+        updatedAt = now;
+    }
+
     public void changeBookedCount(int delta, Instant now) {
         bookedCount += delta;
         updatedAt = now;

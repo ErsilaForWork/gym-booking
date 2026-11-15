@@ -2,7 +2,7 @@
 
 Учебный монолит на Java 25, Spring Boot 4.1.2, Spring Data JPA, PostgreSQL 17 и Flyway. Spring MVC принимает HTTP-запросы, Spring Security проверяет JWT и роли, сервисы задают границы транзакций, Hibernate сохраняет сущности.
 
-Модуль `auth` отвечает за пользователей, JWT и письма. В `training` находятся тренировки, записи и маршруты администратора. В каждом модуле `config` содержит настройки Spring, `controller` принимает HTTP-запросы, `dto` описывает их тела, `service` выполняет бизнес-операции, `repository` содержит интерфейсы Spring Data JPA, `mapper` преобразует сущности в модели ответов, а `model` описывает данные модуля. В `common` находятся общие форматы ответов, обработка ошибок, пагинация и логирование.
+Модуль `auth` отвечает за пользователей, JWT и письма. В `training` находятся тренировки, брони, закрытые фидбеки, отзывы о тренерах и маршруты администратора. В каждом модуле `config` содержит настройки Spring, `controller` принимает HTTP-запросы, `dto` описывает их тела, `service` выполняет бизнес-операции, `repository` содержит интерфейсы Spring Data JPA, `mapper` преобразует сущности в модели ответов, а `model` описывает данные модуля. В `common` находятся общие форматы ответов, обработка ошибок, пагинация и логирование.
 
 Flyway применяет миграции из `src/main/resources/db/migration`, включая частичные уникальные индексы PostgreSQL и начальную учётную запись администратора. После миграций Hibernate проверяет соответствие сущностей схеме. Операции бронирования используют пессимистическую блокировку через `@Lock`, а списки используют пагинацию Spring Data.
 
@@ -24,6 +24,10 @@ erDiagram
     users ||--o{ trainings : publishes
     users ||--o{ bookings : books
     trainings ||--o{ bookings : receives
+    users ||--o{ training_feedbacks : writes
+    trainings ||--o{ training_feedbacks : receives
+    users ||--o{ trainer_reviews : "student writes"
+    users ||--o{ trainer_reviews : "trainer receives"
 ```
 
 | Таблица | Столбцы и ограничения |
@@ -32,12 +36,35 @@ erDiagram
 | `email_verifications` | `id BIGSERIAL PK`, `user_id BIGINT UNIQUE FK users`, `token VARCHAR(64) UNIQUE` (SHA-256 в hex), `expires_at`, `created_at TIMESTAMPTZ`. Одна действующая ссылка на пользователя. |
 | `trainings` | `id BIGSERIAL PK`, `trainer_id BIGINT FK users`, `title VARCHAR(150)`, `description TEXT NULL`, `location VARCHAR(255)`, `start_time`, `end_time TIMESTAMPTZ`, `max_capacity INT > 0`, `booked_count INT DEFAULT 0` в диапазоне от 0 до вместимости, `status VARCHAR(20) DEFAULT OPEN` со значениями `OPEN`, `CANCELLED`, `COMPLETED`, `created_at`, `updated_at TIMESTAMPTZ`. Конец позже начала. Индексы по тренеру и времени начала. |
 | `bookings` | `id BIGSERIAL PK`, `training_id BIGINT FK trainings`, `student_id BIGINT FK users`, `status VARCHAR(20) DEFAULT CONFIRMED` со значениями `CONFIRMED`, `CANCELLED`, `created_at`, `updated_at TIMESTAMPTZ`. Частичный уникальный индекс на `(training_id, student_id)` для `CONFIRMED`. Индексы по студенту и тренировке. |
+| `training_feedbacks` | `id BIGSERIAL PK`, `training_id BIGINT FK trainings`, `student_id BIGINT FK users`, `rating SMALLINT` от 1 до 5, `positive_text` и `improvement_text TEXT NULL` до 2000 символов, `created_at`, `updated_at TIMESTAMPTZ`. Один фидбек на пару `(training_id, student_id)`. |
+| `trainer_reviews` | `id BIGSERIAL PK`, `trainer_id` и `student_id BIGINT FK users`, `rating SMALLINT` от 1 до 5, непустой `text TEXT` до 2000 символов, `created_at`, `updated_at TIMESTAMPTZ`. Один отзыв на пару `(trainer_id, student_id)`, ID тренера и студента различаются. |
 
-Все внешние ключи используют `ON DELETE CASCADE`. Все поля обязательны, кроме описания тренировки. Уникальные ограничения уже создают индексы для email и хеша токена. Для уникальности активных записей используется частичный индекс PostgreSQL. Flyway создаёт администратора с BCrypt-хешем и подтверждённой почтой. Тип пользователя проверяется на уровне API. [Ограничения PostgreSQL 17](https://www.postgresql.org/docs/17/ddl-constraints.html)
+Все внешние ключи используют `ON DELETE CASCADE`. Необязательные поля отмечены `NULL`. Для списков фидбеков и отзывов есть индексы по ресурсу с сортировкой `created_at DESC, id DESC` и отдельные индексы по студенту. Flyway создаёт администратора с BCrypt-хешем и подтверждённой почтой. [Ограничения PostgreSQL 17](https://www.postgresql.org/docs/17/ddl-constraints.html)
 
 ## API
 
-Запросы и ответы, права доступа, коды ошибок и пограничные сценарии описаны в [contracts.md](contracts.md).
+Все маршруты доступны под `/api/v1`. Для приведённых ниже операций требуется JWT-cookie подтверждённого пользователя.
+
+| Маршрут | Доступ и ответ |
+| --- | --- |
+| `PATCH /trainings/{id}/complete` | Владелец-тренер или ADMIN. Без тела. После `endTime` включительно сохраняет `COMPLETED` и возвращает `200 Training`. Повтор возвращает тренировку с прежним `updatedAt`. |
+| `POST /trainings/{id}/feedbacks` | STUDENT с подтверждённой бронью на завершённую тренировку. `201 TrainingFeedback`. |
+| `GET`, `PATCH`, `DELETE` на `/trainings/{id}/feedbacks/my` | Автор фидбека. `200 TrainingFeedback` для чтения и обновления, `204` для удаления. |
+| `GET /trainings/{id}/feedbacks?page=&size=` | Владелец-тренер или ADMIN. `200 Page<TrainingFeedback>`. |
+| `POST /trainers/{trainerId}/reviews` | STUDENT. `201 TrainerReview`. |
+| `GET`, `PATCH`, `DELETE` на `/trainers/{trainerId}/reviews/my` | Автор отзыва. `200 TrainerReview` для чтения и обновления, `204` для удаления. |
+| `GET /trainers/{trainerId}/reviews?page=&size=` | Любая подтверждённая роль. `200 Page<TrainerReview>`. |
+| `GET /trainers/{trainerId}/rating` | Любая подтверждённая роль. Например, `{"trainerId":8,"averageRating":4.25,"reviewCount":4}`. |
+
+Тела POST и PATCH имеют один формат для каждого ресурса. Фидбек принимает `{"rating":4,"positiveText":"Хороший темп","improvementText":null}`, отзыв — `{"rating":5,"text":"Понятные объяснения"}`. Ошибки используют `ApiError`. Некорректные поля дают `400 VALIDATION_FAILED`, отсутствие сессии — `401 AUTHENTICATION_REQUIRED`, а ограничения доступа — 403. Отсутствующий ресурс даёт `404 NOT_FOUND`. Дубликат или недопустимое состояние тренировки дают 409 с кодом операции.
+
+Прошедшая тренировка остаётся `OPEN` до ручного завершения. Каталог `OPEN` показывает предстоящие тренировки, а `COMPLETED` — подтверждённые завершения. После удаления тренировки её брони и фидбеки удаляются каскадно. Среднее рассчитывается по отзывам о тренере при каждом чтении, округляется до двух знаков, а при отсутствии отзывов равно `null`.
+
+Полные примеры JSON и коды ошибок приведены в [contracts.md](contracts.md).
+
+## Проверка на PostgreSQL
+
+Интеграционные тесты запускают приложение на случайном порту и применяют миграции Flyway в отдельной временной схеме PostgreSQL. Укажите JDBC URL в `GYM_BOOKING_TEST_DB_URL`, пользователя и пароль в `GYM_BOOKING_TEST_DB_USER` и `GYM_BOOKING_TEST_DB_PASSWORD`, затем выполните `mvn test`. Тестовому пользователю нужно право создавать схемы. По умолчанию используется пользователь `postgres` с пустым паролем. Без тестового URL интеграционные сценарии пропускаются.
 
 ## Логирование
 

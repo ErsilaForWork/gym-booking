@@ -25,10 +25,7 @@ public interface TrainingRepository extends JpaRepository<TrainingEntity, Long>,
             Predicate matchesStatus = switch (status) {
                 case OPEN -> cb.and(cb.equal(root.get("status"), TrainingStatus.OPEN),
                         cb.greaterThan(root.get("startTime"), now));
-                case COMPLETED -> cb.or(cb.equal(root.get("status"), TrainingStatus.COMPLETED),
-                        cb.and(cb.equal(root.get("status"), TrainingStatus.OPEN),
-                                cb.lessThanOrEqualTo(root.get("endTime"), now)));
-                case CANCELLED -> cb.equal(root.get("status"), TrainingStatus.CANCELLED);
+                case COMPLETED, CANCELLED -> cb.equal(root.get("status"), status);
             };
             return from == null ? matchesStatus
                     : cb.and(matchesStatus, cb.greaterThanOrEqualTo(root.get("startTime"), from));

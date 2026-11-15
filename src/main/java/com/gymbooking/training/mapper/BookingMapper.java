@@ -6,16 +6,14 @@ import com.gymbooking.training.model.Booking;
 import com.gymbooking.training.model.BookingEntity;
 import lombok.RequiredArgsConstructor;
 
-import java.time.Instant;
-
 @RequiredArgsConstructor
 public class BookingMapper {
     private final TrainingMapper trainingMapper;
 
-    public Booking toModel(BookingEntity booking, Instant now) {
+    public Booking toModel(BookingEntity booking) {
         return new Booking(booking.getId(), booking.getStudent().getId(), booking.getTraining().getId(),
                 booking.getStatus(), booking.getCreatedAt(), booking.getUpdatedAt(),
-                trainingMapper.toModel(booking.getTraining(), now));
+                trainingMapper.toModel(booking.getTraining()));
     }
 
     public Attendee toAttendee(BookingEntity booking) {

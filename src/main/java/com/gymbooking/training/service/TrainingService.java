@@ -77,7 +77,7 @@ public class TrainingService {
                 .build());
         log.info("Prepared new training [trainingId={}, trainerId={}, capacity={}]",
                 training.getId(), trainer.getId(), training.getMaxCapacity());
-        return trainingMapper.toModel(training, now);
+        return trainingMapper.toModel(training);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -86,19 +86,18 @@ public class TrainingService {
         Instant lowerBound = from == null ? null : date(from, "from");
         return page.read(Sort.by("startTime", "id"), pageable ->
                 trainings.catalog(status, lowerBound, now, pageable)
-                        .map(training -> trainingMapper.toModel(training, now)));
+                        .map(trainingMapper::toModel));
     }
 
     public Training find(long id) {
-        return trainingMapper.toModel(training(id), now());
+        return trainingMapper.toModel(training(id));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<Training> published(User trainer, PageRequest page) {
-        Instant now = now();
         return page.read(Sort.by(Sort.Direction.DESC, "startTime", "id"), pageable ->
                 trainings.findByTrainerId(trainer.getId(), pageable)
-                        .map(training -> trainingMapper.toModel(training, now)));
+                        .map(trainingMapper::toModel));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -116,14 +115,31 @@ public class TrainingService {
         Instant now = now();
         if (training.getStatus() == TrainingStatus.CANCELLED) {
             log.debug("Skipped cancellation for an already cancelled training [trainingId={}]", id);
-            return trainingMapper.toModel(training, now);
+            return trainingMapper.toModel(training);
         }
         requireUpcoming(training, now, "TRAINING_NOT_CANCELLABLE", "The training cannot be cancelled");
         int cancelledBookings = bookings.cancelForTraining(id, now);
         training.cancel(now);
         log.info("Marked training as cancelled [trainingId={}, actorId={}, cancelledBookings={}]",
                 id, actor.getId(), cancelledBookings);
-        return trainingMapper.toModel(training, now);
+        return trainingMapper.toModel(training);
+    }
+
+    @Transactional
+    public Training complete(User actor, long id) {
+        TrainingEntity training = lock(id);
+        requireManager(actor, training);
+        if (training.getStatus() == TrainingStatus.COMPLETED) {
+            return trainingMapper.toModel(training);
+        }
+        Instant now = now();
+        if (training.getStatus() != TrainingStatus.OPEN || now.isBefore(training.getEndTime())) {
+            throw new ConflictException("TRAINING_NOT_COMPLETABLE",
+                    "Only an open training that has reached its end time can be completed.");
+        }
+        training.complete(now);
+        log.info("Marked training as completed [trainingId={}, actorId={}]", id, actor.getId());
+        return trainingMapper.toModel(training);
     }
 
     @Transactional
@@ -156,7 +172,7 @@ public class TrainingService {
         training.changeBookedCount(1, now);
         log.info("Prepared new booking [bookingId={}, trainingId={}, studentId={}, bookedCount={}]",
                 booking.getId(), trainingId, student.getId(), training.getBookedCount());
-        return bookingMapper.toModel(booking, now);
+        return bookingMapper.toModel(booking);
     }
 
     @Transactional
@@ -184,17 +200,16 @@ public class TrainingService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<Booking> studentBookings(User student, PageRequest page) {
-        Instant now = now();
         return page.read(Sort.by(Sort.Direction.DESC, "createdAt", "id"), pageable ->
                 bookings.findByStudentId(student.getId(), pageable)
-                        .map(booking -> bookingMapper.toModel(booking, now)));
+                        .map(bookingMapper::toModel));
     }
 
-    private TrainingEntity lock(long id) {
+    TrainingEntity lock(long id) {
         return trainings.findLockedById(id).orElseThrow(() -> missingEntity("Training", id));
     }
 
-    private TrainingEntity training(long id) {
+    TrainingEntity training(long id) {
         return trainings.findById(id).orElseThrow(() -> missingEntity("Training", id));
     }
 
@@ -203,8 +218,9 @@ public class TrainingService {
         return new EntityNotFoundException(entity, id);
     }
 
-    private static void requireManager(User actor, TrainingEntity training) {
-        if (actor.getRole() != UserRole.ADMIN && training.getTrainerId() != actor.getId()) {
+    static void requireManager(User actor, TrainingEntity training) {
+        if (actor.getRole() != UserRole.ADMIN
+                && (actor.getRole() != UserRole.TRAINER || training.getTrainerId() != actor.getId())) {
             log.debug("Denied training management to a non-owner [trainingId={}, actorId={}, role={}]",
                     training.getId(), actor.getId(), actor.getRole());
             throw new ForbiddenException("ACCESS_DENIED",
