@@ -8,13 +8,22 @@ Flyway применяет миграции из `src/main/resources/db/migration
 
 ## Запуск
 
-Скопируйте `.env.example` в `.env` и заполните значения в формате `КЛЮЧ=значение`. Для `SENDING_EMAIL` укажите полный адрес отправителя, для `EMAIL_PASSWORD` — пароль SMTP. Укажите пароль PostgreSQL в `POSTGRES_PASSWORD` и случайный секрет длиной от 32 байт в `APP_JWT_SECRET`. Для существующей локальной базы используйте её текущие реквизиты.
+Скопируйте `.env.example` в `.env` и задайте пароль PostgreSQL в `POSTGRES_PASSWORD` и случайный секрет длиной от 32 байт в `APP_JWT_SECRET`. Для существующей локальной базы используйте её текущие реквизиты.
 
-По умолчанию почта отправляется через Mail с шифрованием SSL/TLS на порту 465. Для Mail нужен пароль для внешнего приложения. Для другого провайдера задайте `SMTP_HOST`, `SMTP_PORT`, `SMTP_SSL` и `SMTP_STARTTLS` по его настройкам. В поле отправителя используется адрес `SENDING_EMAIL`. [Настройка SMTP в Почте Mail](https://help.mail.ru/mail/login/mailer/)
+- **Всё в Compose.** Из корня проекта выполните `docker compose up --build`. Backend подключится к SMTP по адресу `mailpit:1025` внутри сети Compose.
+- **Backend из IDE.** Из корня проекта выполните `docker compose up -d db mailpit`. Запустите `GymBookingApplication` с JDK 25 и рабочим каталогом в корне проекта. Из терминала вместо IDE можно запустить `mvn spring-boot:run`. Backend подключится к SMTP по адресу `localhost:1025`.
 
-Запустите `docker compose up --build` из корня проекта. API доступен по адресу `http://localhost:8080/api/v1`. Вход учебного администратора — `admin@admin.com` / `adminadmin`. Для запуска JVM с хоста поднимите PostgreSQL командой `docker compose up -d db` и выполните `mvn spring-boot:run` с JDK 25 из корня проекта.
+API доступен по адресу `http://localhost:8080/api/v1`. Вход учебного администратора — `admin@admin.com` / `adminadmin`.
 
-`APP_PUBLIC_BASE_URL` определяет адрес в письме подтверждения. Значение `http://localhost:8080` подходит при открытии ссылки на компьютере, где работает backend. Для открытия ссылки с другого устройства укажите адрес backend, доступный с этого устройства.
+### Подтверждение почты через Mailpit
+
+Локальный SMTP работает без авторизации, SSL и STARTTLS. Отправитель по умолчанию — `no-reply@gym-booking.test`. Mailpit сохраняет письма в локальном почтовом ящике.
+
+1. Зарегистрируйте несколько пользователей через `POST /api/v1/auth/register` с вымышленными адресами, например `student@example.test` и `trainer@example.test`, и разными никнеймами. До подтверждения почты `POST /api/v1/auth/login` вернёт `403 EMAIL_NOT_VERIFIED`.
+2. Откройте [Mailpit](http://127.0.0.1:8025) и введите в поиск `to:student@example.test` или `to:trainer@example.test`. Письма для всех тестовых адресов попадают в один интерфейс.
+3. Откройте письмо и перейдите по ссылке подтверждения. При `APP_PUBLIC_BASE_URL=http://localhost:8080` она ведёт на `/api/v1/auth/verify-email` локального backend и открывает страницу успешного подтверждения. После этого можно войти.
+
+Чтобы проверить повторную отправку, вызовите `POST /api/v1/auth/resend-verification` с email ещё не подтверждённого пользователя. После предыдущей отправки должна пройти одна минута. Запрос во время cooldown вернёт `202` без нового письма. После отправки нового письма предыдущая ссылка перестанет действовать.
 
 ## Модель данных
 

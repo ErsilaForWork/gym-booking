@@ -97,7 +97,7 @@ final class SmtpFailureDetails {
             return "The provider rate-limited the SMTP account. Check its sending limits.";
         }
         if ("AUTH".equals(phase) || code == 535) {
-            return "SMTP authentication failed. Check SENDING_EMAIL and EMAIL_PASSWORD.";
+            return "SMTP authentication failed. Check SMTP_AUTH, SMTP_USERNAME and EMAIL_PASSWORD.";
         }
         if (code == 530 && response.contains("starttls")) {
             return "The provider required STARTTLS before sending. Check SMTP_STARTTLS and SMTP_PORT.";

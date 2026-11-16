@@ -14,6 +14,11 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+  mailpit:
+    image: ghcr.io/axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
   app:
     build: .
     ports:
@@ -24,15 +29,17 @@ services:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
       APP_JWT_SECRET: "${APP_JWT_SECRET:?Set APP_JWT_SECRET in .env}"
       APP_PUBLIC_BASE_URL: "${APP_PUBLIC_BASE_URL:-http://localhost:8080}"
-      SENDING_EMAIL: "${SENDING_EMAIL:?Set SENDING_EMAIL in .env}"
-      EMAIL_PASSWORD: "${EMAIL_PASSWORD:?Set EMAIL_PASSWORD in .env}"
-      SMTP_HOST: "${SMTP_HOST:-smtp.mail.ru}"
-      SMTP_PORT: "${SMTP_PORT:-465}"
-      SMTP_SSL: "${SMTP_SSL:-true}"
-      SMTP_STARTTLS: "${SMTP_STARTTLS:-false}"
+      SENDING_EMAIL: "${SENDING_EMAIL:-no-reply@gym-booking.test}"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_AUTH: "false"
+      SMTP_SSL: "false"
+      SMTP_STARTTLS: "false"
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
 volumes:
   postgres-data:

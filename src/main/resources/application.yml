@@ -16,16 +16,16 @@ spring:
     hibernate:
       ddl-auto: validate
   mail:
-    host: ${SMTP_HOST:smtp.mail.ru}
-    port: ${SMTP_PORT:465}
-    username: ${SENDING_EMAIL}
-    password: ${EMAIL_PASSWORD}
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${EMAIL_PASSWORD:}
     properties:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
-      mail.smtp.auth: true
-      mail.smtp.ssl.enable: ${SMTP_SSL:true}
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.ssl.enable: ${SMTP_SSL:false}
       mail.smtp.ssl.checkserveridentity: true
       mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
       mail.smtp.starttls.required: ${SMTP_STARTTLS:false}
@@ -38,4 +38,4 @@ app:
   cookie-secure: ${APP_COOKIE_SECURE:false}
   public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
   allowed-origins: ${APP_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
-  mail-from: ${SENDING_EMAIL}
+  mail-from: ${SENDING_EMAIL:no-reply@gym-booking.test}
