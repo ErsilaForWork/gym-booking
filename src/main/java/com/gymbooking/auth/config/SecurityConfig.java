@@ -120,6 +120,8 @@ class SecurityConfig {
                         .requestMatchers(API + "/trainings/{id}/feedbacks").hasAnyRole("TRAINER", "ADMIN")
                         .requestMatchers(API + "/trainers/{trainerId}/reviews", API + "/trainers/{trainerId}/rating")
                         .hasAnyRole("STUDENT", "TRAINER", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, API + "/trainers", API + "/trainers/{trainerId}")
+                        .hasAnyRole("STUDENT", "TRAINER", "ADMIN")
                         .requestMatchers(API + "/trainings", API + "/trainings/**")
                         .hasAnyRole("STUDENT", "TRAINER", "ADMIN")
                         .anyRequest().authenticated())

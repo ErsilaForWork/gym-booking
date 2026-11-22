@@ -200,6 +200,8 @@
 | `POST /trainings/{id}/feedbacks` | STUDENT | Своя `CONFIRMED`-бронь с `attendance=PRESENT` на `COMPLETED`-тренировку |
 | `GET`, `PATCH`, `DELETE /trainings/{id}/feedbacks/my` | STUDENT | Только свой фидбек |
 | `GET /trainings/{id}/feedbacks` | TRAINER, ADMIN | Владелец-тренер или ADMIN |
+| `GET /trainers` | STUDENT, TRAINER, ADMIN | Подтверждённый аккаунт; каталог подтверждённых тренеров |
+| `GET /trainers/{trainerId}` | STUDENT, TRAINER, ADMIN | Подтверждённый аккаунт; профиль подтверждённого тренера |
 | `POST /trainers/{trainerId}/reviews` | STUDENT | Целевой пользователь — подтверждённый TRAINER |
 | `GET`, `PATCH`, `DELETE /trainers/{trainerId}/reviews/my` | STUDENT | Только свой отзыв |
 | `GET /trainers/{trainerId}/reviews`, `GET /trainers/{trainerId}/rating` | STUDENT, TRAINER, ADMIN | Целевой пользователь — подтверждённый TRAINER |
@@ -826,6 +828,53 @@ POST и PATCH принимают одинаковое тело. `rating` — о�
 | 409 | `TRAINING_NOT_COMPLETED` — тренировка ещё не завершена. `TRAINING_FEEDBACK_ALREADY_EXISTS` — студент уже оставил фидбек на эту тренировку |
 
 ## 14. Отзывы и рейтинг тренеров
+
+### 14.1 Каталог и профиль тренеров
+
+Подтверждённые `STUDENT`, `TRAINER` и `ADMIN` могут открыть каталог и профиль тренера.
+
+`GET /trainers?page=&size=&search=&minRating=` возвращает `Page<TrainerCard>`. Параметры `page` и `size` стандартные. `search` необязателен и ищет без учёта регистра по части имени, фамилии, полного имени `firstName lastName` или никнейма. `minRating` необязателен и принимает дробное число от 1 до 5 включительно; порог равен среднему рейтингу. Тренеры без отзывов исключаются при заданном пороге. Поиск и рейтинг применяются до пагинации.
+
+```json
+{
+  "items": [
+    {
+      "id": 8,
+      "firstName": "Аян",
+      "lastName": "Али",
+      "nickName": "AyanCoach",
+      "averageRating": 4.5,
+      "reviewCount": 2
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "total": 1
+}
+```
+
+Для тренера без оценок `averageRating` равен `null`, `reviewCount` равен `0`. Совпадений нет — обычная пустая страница с `items: []` и `total: 0`.
+
+`GET /trainers/{trainerId}` возвращает карточку тренера и две секции.
+
+```json
+{
+  "id": 8,
+  "firstName": "Аян",
+  "lastName": "Али",
+  "nickName": "AyanCoach",
+  "averageRating": 4.5,
+  "reviewCount": 2,
+  "upcomingTrainings": [],
+  "publicReviews": []
+}
+```
+
+`upcomingTrainings` содержит все занятия тренера со статусом `OPEN`, где `startTime > now`, отсортированные от ближайшего к дальнему. Заполненное занятие остаётся в списке: свободных мест нет, когда `bookedCount >= maxCapacity`. Студент записывается на него через существующий `POST /trainings/{id}/bookings`; заполненное занятие отклоняется правилом вместимости.
+
+`publicReviews` содержит только отзывы из `trainer_reviews`, отсортированные от новых к старым. Закрытые фидбеки о конкретных занятиях не включаются. При отсутствии данных фронтенд показывает `Предстоящих занятий нет` и `Пока нет отзывов`.
+
+Ключевой пример: поиск `search=ayanc&minRating=4.5` находит никнейм `AyanCoach` со средним `4.5`; с `minRating=4.6` тот же тренер не находится. Профиль показывает все два будущих `OPEN`-занятия и публичные отзывы.
 
 Все маршруты проверяют, что `trainerId` указывает на подтверждённого TRAINER. Отзыв может оставить любой подтверждённый STUDENT. Для этого не требуется бронь или посещение.
 

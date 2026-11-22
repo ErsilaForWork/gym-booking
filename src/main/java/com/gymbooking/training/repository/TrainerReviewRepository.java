@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 public interface TrainerReviewRepository extends JpaRepository<TrainerReviewEntity, Long> {
@@ -21,6 +22,9 @@ public interface TrainerReviewRepository extends JpaRepository<TrainerReviewEnti
 
     @EntityGraph(attributePaths = "student")
     Page<TrainerReviewEntity> findByTrainerId(long trainerId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "student")
+    List<TrainerReviewEntity> findAllByTrainerIdOrderByCreatedAtDescIdDesc(long trainerId);
 
     @Query(value = """
             SELECT AVG(rating) AS "averageRating", COUNT(*) AS "reviewCount"
