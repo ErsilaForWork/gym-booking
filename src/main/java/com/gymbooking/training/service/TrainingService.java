@@ -15,6 +15,7 @@ import com.gymbooking.training.exception.TrainingFullException;
 import com.gymbooking.training.mapper.BookingMapper;
 import com.gymbooking.training.mapper.TrainingMapper;
 import com.gymbooking.training.model.Attendee;
+import com.gymbooking.training.model.AttendanceStatus;
 import com.gymbooking.training.model.Booking;
 import com.gymbooking.training.model.BookingEntity;
 import com.gymbooking.training.model.BookingStatus;
@@ -109,6 +110,35 @@ public class TrainingService {
     }
 
     @Transactional
+    public Attendee markAttendance(User actor, long id, long bookingId, AttendanceStatus attendance) {
+        // The same lock serializes marking, completion and booking changes for this training.
+        TrainingEntity training = lock(id);
+        if (actor.getRole() != UserRole.TRAINER || training.getTrainerId() != actor.getId()) {
+            throw new ForbiddenException("ACCESS_DENIED",
+                    "Only the trainer who published this training can mark attendance.");
+        }
+        Instant now = now();
+        if (training.getStatus() != TrainingStatus.OPEN || now.isBefore(training.getStartTime())) {
+            throw new ConflictException("ATTENDANCE_CLOSED",
+                    "Attendance is open from the training start until its manual completion.");
+        }
+        if (attendance == null || attendance == AttendanceStatus.NOT_MARKED) {
+            throw new RequestValidationException("attendance", "must be PRESENT or ABSENT");
+        }
+        BookingEntity booking = bookings.findById(bookingId)
+                .filter(value -> value.getTraining().getId() == id)
+                .orElseThrow(() -> missingEntity("Booking", bookingId));
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new ConflictException("CONFIRMED_BOOKING_REQUIRED",
+                    "Attendance can only be marked for a confirmed booking.");
+        }
+        booking.markAttendance(attendance, now);
+        log.info("Marked attendance [trainingId={}, bookingId={}, trainerId={}, attendance={}]",
+                id, bookingId, actor.getId(), attendance);
+        return bookingMapper.toAttendee(booking);
+    }
+
+    @Transactional
     public Training cancel(User actor, long id) {
         TrainingEntity training = lock(id);
         requireManager(actor, training);
@@ -137,6 +167,8 @@ public class TrainingService {
             throw new ConflictException("TRAINING_NOT_COMPLETABLE",
                     "Only an open training that has reached its end time can be completed.");
         }
+        bookings.findByTrainingIdAndStatusAndAttendance(id, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED)
+                .forEach(booking -> booking.markAttendance(AttendanceStatus.ABSENT, now));
         training.complete(now);
         log.info("Marked training as completed [trainingId={}, actorId={}]", id, actor.getId());
         return trainingMapper.toModel(training);

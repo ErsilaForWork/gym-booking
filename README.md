@@ -44,7 +44,7 @@ erDiagram
 | `users` | `id BIGSERIAL PK`, `email VARCHAR(255) UNIQUE` в нижнем регистре, `password_hash VARCHAR(255)`, `first_name`, `last_name`, `nick_name VARCHAR(100) UNIQUE`, `role VARCHAR(20)`, `is_verified BOOLEAN DEFAULT FALSE`, `created_at`, `updated_at TIMESTAMPTZ`. Роли в БД — `ROLE_ADMIN`, `ROLE_TRAINER`, `ROLE_STUDENT`. Частичный уникальный индекс ограничивает число администраторов одним. |
 | `email_verifications` | `id BIGSERIAL PK`, `user_id BIGINT UNIQUE FK users`, `token VARCHAR(64) UNIQUE` (SHA-256 в hex), `expires_at`, `created_at TIMESTAMPTZ`. Одна действующая ссылка на пользователя. |
 | `trainings` | `id BIGSERIAL PK`, `trainer_id BIGINT FK users`, `title VARCHAR(150)`, `description TEXT NULL`, `location VARCHAR(255)`, `start_time`, `end_time TIMESTAMPTZ`, `max_capacity INT > 0`, `booked_count INT DEFAULT 0` в диапазоне от 0 до вместимости, `status VARCHAR(20) DEFAULT OPEN` со значениями `OPEN`, `CANCELLED`, `COMPLETED`, `created_at`, `updated_at TIMESTAMPTZ`. Конец позже начала. Индексы по тренеру и времени начала. |
-| `bookings` | `id BIGSERIAL PK`, `training_id BIGINT FK trainings`, `student_id BIGINT FK users`, `status VARCHAR(20) DEFAULT CONFIRMED` со значениями `CONFIRMED`, `CANCELLED`, `created_at`, `updated_at TIMESTAMPTZ`. Частичный уникальный индекс на `(training_id, student_id)` для `CONFIRMED`. Индексы по студенту и тренировке. |
+| `bookings` | `id BIGSERIAL PK`, `training_id BIGINT FK trainings`, `student_id BIGINT FK users`, `status VARCHAR(20) DEFAULT CONFIRMED` со значениями `CONFIRMED`, `CANCELLED`, `attendance VARCHAR(20) NOT NULL DEFAULT NOT_MARKED` со значениями `NOT_MARKED`, `PRESENT`, `ABSENT`, `created_at`, `updated_at TIMESTAMPTZ`. Частичный уникальный индекс на `(training_id, student_id)` для `CONFIRMED`. Индексы по студенту и тренировке. |
 | `training_feedbacks` | `id BIGSERIAL PK`, `training_id BIGINT FK trainings`, `student_id BIGINT FK users`, `rating SMALLINT` от 1 до 5, `positive_text` и `improvement_text TEXT NULL` до 2000 символов, `created_at`, `updated_at TIMESTAMPTZ`. Один фидбек на пару `(training_id, student_id)`. |
 | `trainer_reviews` | `id BIGSERIAL PK`, `trainer_id` и `student_id BIGINT FK users`, `rating SMALLINT` от 1 до 5, непустой `text TEXT` до 2000 символов, `created_at`, `updated_at TIMESTAMPTZ`. Один отзыв на пару `(trainer_id, student_id)`, ID тренера и студента различаются. |
 
@@ -58,7 +58,10 @@ erDiagram
 | --- | --- |
 | `PATCH /auth/me` | Подтверждённый STUDENT, TRAINER или ADMIN редактирует собственный профиль. `200 User`. |
 | `PATCH /trainings/{id}/complete` | Владелец-тренер или ADMIN. Без тела. После `endTime` включительно сохраняет `COMPLETED` и возвращает `200 Training`. Повтор возвращает тренировку с прежним `updatedAt`. |
-| `POST /trainings/{id}/feedbacks` | STUDENT с подтверждённой бронью на завершённую тренировку. `201 TrainingFeedback`. |
+| `PATCH /trainings/{id}/attendees/{bookingId}/attendance` | Только TRAINER-владелец. `{"attendance":"PRESENT"}` или `{"attendance":"ABSENT"}`. `200 Attendee`. |
+| `GET /trainings/{id}/attendees` | TRAINER-владелец или ADMIN; подтверждённые участники с `attendance`. `200 Page<Attendee>`. |
+| `GET /bookings/my` | STUDENT; только собственная история, включая `attendance` каждой брони. `200 Page<Booking>`. |
+| `POST /trainings/{id}/feedbacks` | STUDENT с подтверждённой бронью и `attendance=PRESENT` на завершённую тренировку. `201 TrainingFeedback`. |
 | `GET`, `PATCH`, `DELETE` на `/trainings/{id}/feedbacks/my` | Автор фидбека. `200 TrainingFeedback` для чтения и обновления, `204` для удаления. |
 | `GET /trainings/{id}/feedbacks?page=&size=` | Владелец-тренер или ADMIN. `200 Page<TrainingFeedback>`. |
 | `POST /trainers/{trainerId}/reviews` | STUDENT. `201 TrainerReview`. |
@@ -89,6 +92,14 @@ erDiagram
 Ошибки политики возвращаются как `400 VALIDATION_FAILED` с первой причиной в `fields.password`.
 
 Прошедшая тренировка остаётся `OPEN` до ручного завершения. Каталог `OPEN` показывает предстоящие тренировки, а `COMPLETED` — подтверждённые завершения. После удаления тренировки её брони и фидбеки удаляются каскадно. Среднее рассчитывается по отзывам о тренере при каждом чтении, округляется до двух знаков, а при отсутствии отзывов равно `null`.
+
+### Ручная перекличка
+
+Миграция `V4__add_booking_attendance.sql` добавляет к брони `attendance`: `NOT_MARKED` («Не отмечен», значение по умолчанию), `PRESENT` («Присутствовал»), `ABSENT` («Отсутствовал»). Перекличка открыта с `startTime` включительно, пока тренировка остаётся `OPEN`, даже после `endTime`. Только тренер-владелец может отмечать подтверждённые брони и менять `PRESENT` на `ABSENT` и обратно. ADMIN может читать список и завершать занятие, но не менять отметки. Посещаемость не меняет `bookedCount`.
+
+При ручном завершении владелец или ADMIN по прежним правилам (не раньше `endTime`) одновременно переводит тренировку в `COMPLETED` и ставит `ABSENT` всем её `CONFIRMED`-броням с `NOT_MARKED`. Явные отметки и отменённые брони сохраняются. Перекличка и завершение используют одну блокировку тренировки и транзакцию; после завершения правки запрещены. Повтор завершения ничего не меняет. Старые завершённые занятия остаются с `NOT_MARKED`, новый фидбек для них без `PRESENT` недоступен; ранее оставленные фидбеки доступны автору для чтения, правок и удаления. Публичные отзывы и рейтинг по-прежнему не требуют посещения.
+
+Ручная проверка для Ерсултана: создайте занятие с двумя подтверждёнными бронями. После начала от имени владельца вызовите `PATCH /api/v1/trainings/42/attendees/17/attendance` с `{"attendance":"PRESENT"}` — ожидается `200 Attendee` с `bookingId=17`, `attendance=PRESENT`. Вторую бронь оставьте неотмеченной. После `endTime` завершите занятие от имени ADMIN. В списке участников и личной истории должны быть соответственно `PRESENT` и `ABSENT`; POST фидбека доступен первому студенту и даёт второму `403 ATTENDANCE_REQUIRED`. Правка отметок после завершения даёт `409 ATTENDANCE_CLOSED`.
 
 Полные примеры JSON и коды ошибок приведены в [contracts.md](contracts.md).
 

@@ -12,13 +12,13 @@ public class BookingMapper {
 
     public Booking toModel(BookingEntity booking) {
         return new Booking(booking.getId(), booking.getStudent().getId(), booking.getTraining().getId(),
-                booking.getStatus(), booking.getCreatedAt(), booking.getUpdatedAt(),
+                booking.getStatus(), booking.getAttendance(), booking.getCreatedAt(), booking.getUpdatedAt(),
                 trainingMapper.toModel(booking.getTraining()));
     }
 
     public Attendee toAttendee(BookingEntity booking) {
         UserEntity student = booking.getStudent();
         return new Attendee(booking.getId(), student.getId(), student.getFirstName(), student.getLastName(),
-                student.getNickName(), booking.getCreatedAt());
+                student.getNickName(), booking.getCreatedAt(), booking.getAttendance());
     }
 }

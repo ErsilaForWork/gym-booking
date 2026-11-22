@@ -10,6 +10,7 @@ public class Booking {
     long studentId;
     long trainingId;
     BookingStatus status;
+    AttendanceStatus attendance;
     Instant createdAt;
     Instant updatedAt;
     Training training;

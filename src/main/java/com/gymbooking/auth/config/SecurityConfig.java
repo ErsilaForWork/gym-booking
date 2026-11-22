@@ -108,6 +108,8 @@ class SecurityConfig {
                         .requestMatchers(API + "/bookings/**").hasRole("STUDENT")
                         .requestMatchers(API + "/trainings/my-published").hasRole("TRAINER")
                         .requestMatchers(API + "/trainings/{id}/attendees").hasAnyRole("TRAINER", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, API + "/trainings/{id}/attendees/{bookingId}/attendance")
+                        .hasRole("TRAINER")
                         .requestMatchers(HttpMethod.PATCH, API + "/trainings/{id}/cancel").hasAnyRole("TRAINER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, API + "/trainings/{id}/complete").hasAnyRole("TRAINER", "ADMIN")
                         .requestMatchers(API + "/trainings/{id}/feedbacks/my", API + "/trainers/{trainerId}/reviews/my")

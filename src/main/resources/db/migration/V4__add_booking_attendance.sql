@@ -1,0 +1,3 @@
+ALTER TABLE bookings
+    ADD COLUMN attendance VARCHAR(20) NOT NULL DEFAULT 'NOT_MARKED'
+        CHECK (attendance IN ('NOT_MARKED', 'PRESENT', 'ABSENT'));

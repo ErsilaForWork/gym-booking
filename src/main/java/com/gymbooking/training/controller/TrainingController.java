@@ -4,6 +4,7 @@ import com.gymbooking.auth.model.User;
 import com.gymbooking.common.PageRequest;
 import com.gymbooking.common.PageResponse;
 import com.gymbooking.training.dto.CreateTrainingRequest;
+import com.gymbooking.training.dto.AttendanceRequest;
 import com.gymbooking.training.model.Attendee;
 import com.gymbooking.training.model.Training;
 import com.gymbooking.training.model.TrainingStatus;
@@ -72,5 +73,11 @@ class TrainingController {
     PageResponse<Attendee> attendees(@AuthenticationPrincipal User actor, @PathVariable @Positive long id,
                                                    @Valid @ModelAttribute PageRequest page) {
         return trainings.attendees(actor, id, page);
+    }
+
+    @PatchMapping(value = "/{id}/attendees/{bookingId}/attendance", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Attendee markAttendance(@AuthenticationPrincipal User trainer, @PathVariable @Positive long id,
+                            @PathVariable @Positive long bookingId, @Valid @RequestBody AttendanceRequest request) {
+        return trainings.markAttendance(trainer, id, bookingId, request.attendance());
     }
 }

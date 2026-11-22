@@ -12,4 +12,5 @@ public class Attendee {
     String lastName;
     String nickName;
     Instant bookedAt;
+    AttendanceStatus attendance;
 }

@@ -43,6 +43,11 @@ public class BookingEntity {
     @Column(nullable = false, length = 20)
     private BookingStatus status;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AttendanceStatus attendance = AttendanceStatus.NOT_MARKED;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -52,5 +57,12 @@ public class BookingEntity {
     public void cancel(Instant now) {
         status = BookingStatus.CANCELLED;
         updatedAt = now;
+    }
+
+    public void markAttendance(AttendanceStatus value, Instant now) {
+        if (attendance != value) {
+            attendance = value;
+            updatedAt = now;
+        }
     }
 }

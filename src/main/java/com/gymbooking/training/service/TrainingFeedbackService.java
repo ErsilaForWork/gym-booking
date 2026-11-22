@@ -10,6 +10,8 @@ import com.gymbooking.common.exception.NotFoundException;
 import com.gymbooking.training.dto.TrainingFeedbackRequest;
 import com.gymbooking.training.mapper.FeedbackMapper;
 import com.gymbooking.training.model.BookingStatus;
+import com.gymbooking.training.model.BookingEntity;
+import com.gymbooking.training.model.AttendanceStatus;
 import com.gymbooking.training.model.TrainingEntity;
 import com.gymbooking.training.model.TrainingFeedback;
 import com.gymbooking.training.model.TrainingFeedbackEntity;
@@ -44,8 +46,10 @@ public class TrainingFeedbackService {
         if (training.getStatus() != TrainingStatus.COMPLETED) {
             throw new ConflictException("TRAINING_NOT_COMPLETED", "Feedback requires a completed training.");
         }
-        if (!bookings.existsByTrainingIdAndStudentIdAndStatus(trainingId, student.getId(), BookingStatus.CONFIRMED)) {
-            throw new ForbiddenException("CONFIRMED_BOOKING_REQUIRED", "Feedback requires your confirmed booking.");
+        BookingEntity booking = bookings.findByTrainingIdAndStudentIdAndStatus(trainingId, student.getId(), BookingStatus.CONFIRMED)
+                .orElseThrow(() -> new ForbiddenException("CONFIRMED_BOOKING_REQUIRED", "Feedback requires your confirmed booking."));
+        if (booking.getAttendance() != AttendanceStatus.PRESENT) {
+            throw new ForbiddenException("ATTENDANCE_REQUIRED", "Feedback requires your attendance marked as PRESENT.");
         }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         TrainingFeedbackEntity feedback = TrainingFeedbackEntity.builder()
