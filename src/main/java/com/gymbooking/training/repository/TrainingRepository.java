@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface TrainingRepository extends JpaRepository<TrainingEntity, Long>, JpaSpecificationExecutor<TrainingEntity> {
@@ -19,6 +20,9 @@ public interface TrainingRepository extends JpaRepository<TrainingEntity, Long>,
     Optional<TrainingEntity> findLockedById(long id);
 
     Page<TrainingEntity> findByTrainerId(long trainerId, Pageable pageable);
+
+    List<TrainingEntity> findByTrainerIdAndStatusAndStartTimeAfterOrderByStartTimeAsc(
+            long trainerId, TrainingStatus status, Instant startTime);
 
     default Page<TrainingEntity> catalog(TrainingStatus status, Instant from, Instant now, Pageable pageable) {
         Specification<TrainingEntity> filter = (root, query, cb) -> {
