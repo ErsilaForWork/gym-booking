@@ -25,6 +25,7 @@ import com.gymbooking.training.model.TrainingStatus;
 import com.gymbooking.training.repository.BookingReference;
 import com.gymbooking.training.repository.BookingRepository;
 import com.gymbooking.training.repository.TrainingRepository;
+import com.gymbooking.rewards.service.RewardsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
@@ -47,6 +48,7 @@ public class TrainingService {
     private final UserRepository users;
     private final TrainingMapper trainingMapper;
     private final BookingMapper bookingMapper;
+    private final RewardsService rewards;
     private final Clock clock;
 
     @Transactional
@@ -169,6 +171,9 @@ public class TrainingService {
         }
         bookings.findByTrainingIdAndStatusAndAttendance(id, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED)
                 .forEach(booking -> booking.markAttendance(AttendanceStatus.ABSENT, now));
+        rewards.awardAttendance(bookings
+                .findByTrainingIdAndStatusAndAttendance(id, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT)
+                .stream().map(booking -> booking.getStudent().getId()).toList());
         training.complete(now);
         log.info("Marked training as completed [trainingId={}, actorId={}]", id, actor.getId());
         return trainingMapper.toModel(training);

@@ -15,6 +15,7 @@ import com.gymbooking.training.repository.BookingRepository;
 import com.gymbooking.training.repository.TrainingFeedbackRepository;
 import com.gymbooking.training.repository.TrainingRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -36,7 +37,9 @@ class AttendanceFeedbackTest {
     private final UserRepository users = mock(UserRepository.class);
     private final FeedbackMapper mapper = new FeedbackMapper();
     private final TrainingService trainings = new TrainingService(trainingRepository, bookings, users,
-            new TrainingMapper(), new BookingMapper(new TrainingMapper()), Clock.fixed(NOW, ZoneOffset.UTC));
+            new TrainingMapper(), new BookingMapper(new TrainingMapper()),
+            mock(com.gymbooking.rewards.service.RewardsService.class, withSettings().mockMaker(MockMakers.SUBCLASS)),
+            Clock.fixed(NOW, ZoneOffset.UTC));
     private final TrainingFeedbackService service = new TrainingFeedbackService(trainings, bookings, feedbacks,
             users, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
     private final User student = new User(9, "student@example.test", "First", "Last", "Nick",

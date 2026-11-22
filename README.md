@@ -2,7 +2,7 @@
 
 Учебный монолит на Java 25, Spring Boot 4.1.2, Spring Data JPA, PostgreSQL 17 и Flyway. Spring MVC принимает HTTP-запросы, Spring Security проверяет JWT и роли, сервисы задают границы транзакций, Hibernate сохраняет сущности.
 
-Модуль `auth` отвечает за пользователей, JWT и письма. В `training` находятся тренировки, брони, закрытые фидбеки, отзывы о тренерах и маршруты администратора. В каждом модуле `config` содержит настройки Spring, `controller` принимает HTTP-запросы, `dto` описывает их тела, `service` выполняет бизнес-операции, `repository` содержит интерфейсы Spring Data JPA, `mapper` преобразует сущности в модели ответов, а `model` описывает данные модуля. В `common` находятся общие форматы ответов, обработка ошибок, пагинация и логирование.
+Модуль `auth` отвечает за пользователей, JWT и письма. В `training` находятся тренировки, брони, закрытые фидбеки, отзывы о тренерах и маршруты администратора. Модуль `rewards` хранит каталог скидок, баланс звёзд и покупки студентов. В каждом модуле `config` содержит настройки Spring, `controller` принимает HTTP-запросы, `dto` описывает их тела, `service` выполняет бизнес-операции, `repository` содержит интерфейсы Spring Data JPA, `mapper` преобразует сущности в модели ответов, а `model` описывает данные модуля. В `common` находятся общие форматы ответов, обработка ошибок, пагинация и логирование.
 
 Flyway применяет миграции из `src/main/resources/db/migration`, включая частичные уникальные индексы PostgreSQL и начальную учётную запись администратора. После миграций Hibernate проверяет соответствие сущностей схеме. Операции бронирования используют пессимистическую блокировку через `@Lock`, а списки используют пагинацию Spring Data.
 
@@ -37,6 +37,8 @@ erDiagram
     trainings ||--o{ training_feedbacks : receives
     users ||--o{ trainer_reviews : "student writes"
     users ||--o{ trainer_reviews : "trainer receives"
+    users ||--o| reward_balances : accumulates
+    users ||--o{ reward_purchases : purchases
 ```
 
 | Таблица | Столбцы и ограничения |
@@ -47,6 +49,8 @@ erDiagram
 | `bookings` | `id BIGSERIAL PK`, `training_id BIGINT FK trainings`, `student_id BIGINT FK users`, `status VARCHAR(20) DEFAULT CONFIRMED` со значениями `CONFIRMED`, `CANCELLED`, `attendance VARCHAR(20) NOT NULL DEFAULT NOT_MARKED` со значениями `NOT_MARKED`, `PRESENT`, `ABSENT`, `created_at`, `updated_at TIMESTAMPTZ`. Частичный уникальный индекс на `(training_id, student_id)` для `CONFIRMED`. Индексы по студенту и тренировке. |
 | `training_feedbacks` | `id BIGSERIAL PK`, `training_id BIGINT FK trainings`, `student_id BIGINT FK users`, `rating SMALLINT` от 1 до 5, `positive_text` и `improvement_text TEXT NULL` до 2000 символов, `created_at`, `updated_at TIMESTAMPTZ`. Один фидбек на пару `(training_id, student_id)`. |
 | `trainer_reviews` | `id BIGSERIAL PK`, `trainer_id` и `student_id BIGINT FK users`, `rating SMALLINT` от 1 до 5, непустой `text TEXT` до 2000 символов, `created_at`, `updated_at TIMESTAMPTZ`. Один отзыв на пару `(trainer_id, student_id)`, ID тренера и студента различаются. |
+| `reward_balances` | `student_id BIGINT PK FK users`, `stars BIGINT NOT NULL DEFAULT 0 CHECK (stars >= 0)`. Отсутствующая строка означает 0 звёзд. |
+| `reward_purchases` | `id BIGSERIAL PK`, `student_id BIGINT FK users`, `percent INTEGER`, `price_stars INTEGER > 0`, `request_id UUID`, `created_at TIMESTAMPTZ`. Уникальность `(student_id, request_id)`, индекс `(student_id, percent)`. Нет ссылок на тренировки и брони. |
 
 Все внешние ключи используют `ON DELETE CASCADE`. Необязательные поля отмечены `NULL`. Для списков фидбеков и отзывов есть индексы по ресурсу с сортировкой `created_at DESC, id DESC` и отдельные индексы по студенту. Flyway создаёт администратора с BCrypt-хешем и подтверждённой почтой. [Ограничения PostgreSQL 17](https://www.postgresql.org/docs/17/ddl-constraints.html)
 
@@ -61,6 +65,8 @@ erDiagram
 | `PATCH /trainings/{id}/attendees/{bookingId}/attendance` | Только TRAINER-владелец. `{"attendance":"PRESENT"}` или `{"attendance":"ABSENT"}`. `200 Attendee`. |
 | `GET /trainings/{id}/attendees` | TRAINER-владелец или ADMIN; подтверждённые участники с `attendance`. `200 Page<Attendee>`. |
 | `GET /bookings/my` | STUDENT; только собственная история, включая `attendance` каждой брони. `200 Page<Booking>`. |
+| `GET /rewards/my` | STUDENT; свой баланс и все пять скидок с ценами и доступными количествами. `200 RewardsSnapshot`. |
+| `POST /rewards/my/purchases` | STUDENT; обмен звёзд на одну скидку, тело `{"percent":25,"requestId":"c87e89ed-ed1e-45d4-920f-98c661f4717c"}`. `200 RewardsSnapshot`. |
 | `POST /trainings/{id}/feedbacks` | STUDENT с подтверждённой бронью и `attendance=PRESENT` на завершённую тренировку. `201 TrainingFeedback`. |
 | `GET`, `PATCH`, `DELETE` на `/trainings/{id}/feedbacks/my` | Автор фидбека. `200 TrainingFeedback` для чтения и обновления, `204` для удаления. |
 | `GET /trainings/{id}/feedbacks?page=&size=` | Владелец-тренер или ADMIN. `200 Page<TrainingFeedback>`. |
@@ -102,6 +108,20 @@ erDiagram
 Ручная проверка для Ерсултана: создайте занятие с двумя подтверждёнными бронями. После начала от имени владельца вызовите `PATCH /api/v1/trainings/42/attendees/17/attendance` с `{"attendance":"PRESENT"}` — ожидается `200 Attendee` с `bookingId=17`, `attendance=PRESENT`. Вторую бронь оставьте неотмеченной. После `endTime` завершите занятие от имени ADMIN. В списке участников и личной истории должны быть соответственно `PRESENT` и `ABSENT`; POST фидбека доступен первому студенту и даёт второму `403 ATTENDANCE_REQUIRED`. Правка отметок после завершения даёт `409 ATTENDANCE_CLOSED`.
 
 Полные примеры JSON и коды ошибок приведены в [contracts.md](contracts.md).
+
+### Звёзды и магазин скидок
+
+Миграция `V5__create_rewards.sql` создаёт независимые от броней баланс и покупки. Студент начинает с 0 звёзд и 0 скидок. При первом ручном завершении `OPEN → COMPLETED` каждая `CONFIRMED`-бронь с итоговым `PRESENT` приносит 1 звезду. Установка или исправление отметки звёзд не даёт. Посещения у разных тренеров суммируются. Исторические `COMPLETED` не пересчитываются; ранее созданные `OPEN` участвуют при первом завершении после внедрения. Повтор завершения не меняет награды и `updatedAt`. Удаление занятия сохраняет заработанные звёзды и покупки.
+
+| Скидка на одно занятие | 10% | 25% | 50% | 75% | 100% |
+| --- | --- | --- | --- | --- | --- |
+| Цена в звёздах | 5 | 11 | 20 | 27 | 35 |
+
+Оба маршрута `/rewards/my` доступны только подтверждённому STUDENT с действующей JWT-cookie. GET всегда возвращает все пять номиналов по возрастанию с `percent`, `priceStars`, `availableCount`. POST покупает ровно одну скидку и возвращает тот же формат с актуальным балансом. Для каждой отдельной покупки клиент создаёт UUID `requestId`; при повторе сохраняет его. Повтор успешного ключа с тем же номиналом возвращает текущий снимок без повторного списания, даже при нулевом остатке. Другой допустимый номинал с тем же ключом даёт `409 IDEMPOTENCY_CONFLICT`; недостаток звёзд — `409 INSUFFICIENT_STARS`; невалидные поля или неизвестный номинал — `400 VALIDATION_FAILED`. Одинаковые скидки можно купить с разными ключами. Количество скидок равно числу успешных покупок номинала; применение, расходование, кошелёк и платные записи пока отсутствуют.
+
+Начисление всем участникам, итоговая перекличка и завершение входят в одну транзакцию. Покупка списывает баланс и сохраняет запись одной транзакцией; любой сбой откатывает операцию. Начисления, покупки и GET берут `PESSIMISTIC_WRITE` на существующей строке `users` до чтения или создания баланса; для группы блокировки берутся по возрастанию ID. Поэтому первая операция тоже защищена, а GET читает согласованный снимок. Под блокировкой покупка проверяет ключ до баланса. Уникальный ключ покупки и `CHECK (stars >= 0)` дополнительно закреплены в PostgreSQL.
+
+Ручная проверка для Ерсултана: подтвердите STUDENT, накопите 11 звёзд через завершение 11 занятий с его `CONFIRMED + PRESENT`. С JWT-cookie студента вызовите `POST /api/v1/rewards/my/purchases` с `{"percent":25,"requestId":"c87e89ed-ed1e-45d4-920f-98c661f4717c"}`. Ожидается `200`, `stars=0`, у 25% — `priceStars=11`, `availableCount=1`, у остальных номиналов количество 0. Повторите то же тело: результат сохраняется. После удаления одного из занятий администратором `GET /api/v1/rewards/my` должен вернуть те же награды.
 
 ## Юнит-тесты
 

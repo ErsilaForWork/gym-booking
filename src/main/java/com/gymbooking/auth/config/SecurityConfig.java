@@ -106,6 +106,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, API + "/trainings").hasRole("TRAINER")
                         .requestMatchers(HttpMethod.POST, API + "/trainings/{id}/bookings").hasRole("STUDENT")
                         .requestMatchers(API + "/bookings/**").hasRole("STUDENT")
+                        .requestMatchers(API + "/rewards/**").hasRole("STUDENT")
                         .requestMatchers(API + "/trainings/my-published").hasRole("TRAINER")
                         .requestMatchers(API + "/trainings/{id}/attendees").hasAnyRole("TRAINER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, API + "/trainings/{id}/attendees/{bookingId}/attendance")

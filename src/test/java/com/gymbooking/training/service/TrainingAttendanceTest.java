@@ -15,8 +15,10 @@ import com.gymbooking.training.mapper.TrainingMapper;
 import com.gymbooking.training.model.*;
 import com.gymbooking.training.repository.BookingRepository;
 import com.gymbooking.training.repository.TrainingRepository;
+import com.gymbooking.rewards.service.RewardsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.data.domain.PageImpl;
@@ -39,6 +41,7 @@ class TrainingAttendanceTest {
     private final TrainingRepository trainings = mock(TrainingRepository.class);
     private final BookingRepository bookings = mock(BookingRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final RewardsService rewards = mock(RewardsService.class, withSettings().mockMaker(MockMakers.SUBCLASS));
     private final TrainingMapper trainingMapper = new TrainingMapper();
     private final BookingMapper bookingMapper = new BookingMapper(trainingMapper);
     private TrainingEntity training;
@@ -65,6 +68,7 @@ class TrainingAttendanceTest {
         assertEquals(AttendanceStatus.PRESENT, booking.getAttendance());
         assertEquals(START, booking.getUpdatedAt());
         assertEquals(10, training.getBookedCount());
+        verifyNoInteractions(rewards);
     }
 
     @Test
@@ -146,6 +150,8 @@ class TrainingAttendanceTest {
         var cancelled = booking(31, 111, BookingStatus.CANCELLED, AttendanceStatus.NOT_MARKED);
         when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED))
                 .thenReturn(roster.subList(7, 10));
+        when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
+                .thenReturn(roster.subList(0, 6));
         var actor = role == UserRole.TRAINER ? owner() : user(1, UserRole.ADMIN);
         var completed = service(END).complete(actor, 42);
         assertEquals(TrainingStatus.COMPLETED, completed.getStatus());
@@ -157,6 +163,7 @@ class TrainingAttendanceTest {
         assertEquals(START.minusSeconds(10), roster.get(0).getUpdatedAt());
         assertEquals(END, service(END.plusSeconds(300)).complete(actor, 42).getUpdatedAt());
         verify(bookings, times(1)).findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED);
+        verify(rewards, times(1)).awardAttendance(List.of(100L, 101L, 102L, 103L, 104L, 105L));
         assertThrows(ConflictException.class,
                 () -> service(END).markAttendance(owner(), 42, 20, AttendanceStatus.ABSENT));
     }
@@ -169,6 +176,7 @@ class TrainingAttendanceTest {
         training.cancel(START.minusSeconds(1));
         assertThrows(ConflictException.class, () -> service(END).complete(owner(), 42));
         verifyNoInteractions(bookings);
+        verifyNoInteractions(rewards);
     }
 
     @Test
@@ -176,6 +184,7 @@ class TrainingAttendanceTest {
         training.complete(END.minusSeconds(60));
         service(END).complete(owner(), 42);
         verifyNoInteractions(bookings);
+        verifyNoInteractions(rewards);
         assertEquals(AttendanceStatus.NOT_MARKED, booking.getAttendance());
     }
 
@@ -215,8 +224,52 @@ class TrainingAttendanceTest {
     }
 
     private TrainingService service(Instant now) {
-        return new TrainingService(trainings, bookings, users, trainingMapper, bookingMapper,
+        return new TrainingService(trainings, bookings, users, trainingMapper, bookingMapper, rewards,
                 Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    @Test
+    void onlyFinalAttendanceEarnsStarsAndCancelledBookingIsExcluded() {
+        var correctedToPresent = booking(18, 10, BookingStatus.CONFIRMED, AttendanceStatus.ABSENT);
+        var cancelled = booking(19, 11, BookingStatus.CANCELLED, AttendanceStatus.PRESENT);
+        when(bookings.findById(17L)).thenReturn(Optional.of(booking));
+        when(bookings.findById(18L)).thenReturn(Optional.of(correctedToPresent));
+        service(START).markAttendance(owner(), 42, 17, AttendanceStatus.PRESENT);
+        service(START.plusSeconds(1)).markAttendance(owner(), 42, 17, AttendanceStatus.ABSENT);
+        service(START.plusSeconds(2)).markAttendance(owner(), 42, 18, AttendanceStatus.PRESENT);
+        verifyNoInteractions(rewards);
+        List<BookingEntity> roster = List.of(booking, correctedToPresent, cancelled);
+        when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
+                .thenAnswer(call -> roster.stream().filter(b -> b.getStatus() == BookingStatus.CONFIRMED
+                        && b.getAttendance() == AttendanceStatus.PRESENT).toList());
+        service(END).complete(owner(), 42);
+        verify(rewards).awardAttendance(List.of(10L));
+    }
+
+    @Test
+    void awardFailureRollsBackTheEntireCompletionTransaction() {
+        when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
+                .thenReturn(List.of(booking(18, 10, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT),
+                        booking(19, 11, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT)));
+        doThrow(new IllegalStateException("second student's write failed"))
+                .when(rewards).awardAttendance(List.of(10L, 11L));
+        var manager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = mock(org.springframework.transaction.TransactionStatus.class);
+        when(manager.getTransaction(any())).thenReturn(status);
+        var factory = new org.springframework.aop.framework.ProxyFactory(service(END));
+        factory.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(manager,
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        var proxy = (TrainingService) factory.getProxy();
+        assertThrows(IllegalStateException.class, () -> proxy.complete(owner(), 42));
+        verify(manager).rollback(status);
+        verify(manager, never()).commit(any());
+    }
+
+    @Test
+    void deletingTrainingNeverRecalculatesOrDeletesRewards() {
+        service(END).delete(user(1, UserRole.ADMIN), 42);
+        verify(trainings).delete(training);
+        verifyNoInteractions(rewards);
     }
 
     private BookingEntity booking(long id, long studentId, BookingStatus status, AttendanceStatus attendance) {
