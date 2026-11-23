@@ -21,6 +21,7 @@ import com.gymbooking.training.model.BookingEntity;
 import com.gymbooking.training.model.BookingStatus;
 import com.gymbooking.training.model.Training;
 import com.gymbooking.training.model.TrainingEntity;
+import com.gymbooking.training.model.TrainingLanguage;
 import com.gymbooking.training.model.TrainingStatus;
 import com.gymbooking.training.repository.BookingReference;
 import com.gymbooking.training.repository.BookingRepository;
@@ -52,7 +53,9 @@ public class TrainingService {
     private final Clock clock;
 
     @Transactional
-    public Training create(User trainer, CreateTrainingRequest request) {
+    public Training create(User trainer, CreateTrainingRequest request, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
+        request.validateContent();
         Instant start = date(request.getStartTime(), "startTime");
         Instant end = date(request.getEndTime(), "endTime");
         Instant now = now();
@@ -68,9 +71,15 @@ public class TrainingService {
         }
         TrainingEntity training = trainings.save(TrainingEntity.builder()
                 .trainerId(trainer.getId())
-                .title(request.getTitle())
-                .description(request.getDescription())
-                .location(request.getLocation())
+                .title(request.getTitle().ru())
+                .titleKk(request.getTitle().kk())
+                .titleEn(request.getTitle().en())
+                .description(request.getDescription() == null ? null : request.getDescription().ru())
+                .descriptionKk(request.getDescription() == null ? null : request.getDescription().kk())
+                .descriptionEn(request.getDescription() == null ? null : request.getDescription().en())
+                .location(request.getLocation().ru())
+                .locationKk(request.getLocation().kk())
+                .locationEn(request.getLocation().en())
                 .startTime(start)
                 .endTime(end)
                 .maxCapacity(request.getMaxCapacity())
@@ -80,27 +89,30 @@ public class TrainingService {
                 .build());
         log.info("Prepared new training [trainingId={}, trainerId={}, capacity={}]",
                 training.getId(), trainer.getId(), training.getMaxCapacity());
-        return trainingMapper.toModel(training);
+        return trainingMapper.toModel(training, language);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResponse<Training> catalog(TrainingStatus status, OffsetDateTime from, PageRequest page) {
+    public PageResponse<Training> catalog(TrainingStatus status, OffsetDateTime from, PageRequest page, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
         Instant now = now();
         Instant lowerBound = from == null ? null : date(from, "from");
         return page.read(Sort.by("startTime", "id"), pageable ->
                 trainings.catalog(status, lowerBound, now, pageable)
-                        .map(trainingMapper::toModel));
+                        .map(training -> trainingMapper.toModel(training, language)));
     }
 
-    public Training find(long id) {
-        return trainingMapper.toModel(training(id));
+    public Training find(long id, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
+        return trainingMapper.toModel(training(id), language);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResponse<Training> published(User trainer, PageRequest page) {
+    public PageResponse<Training> published(User trainer, PageRequest page, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
         return page.read(Sort.by(Sort.Direction.DESC, "startTime", "id"), pageable ->
                 trainings.findByTrainerId(trainer.getId(), pageable)
-                        .map(trainingMapper::toModel));
+                        .map(training -> trainingMapper.toModel(training, language)));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -141,28 +153,30 @@ public class TrainingService {
     }
 
     @Transactional
-    public Training cancel(User actor, long id) {
+    public Training cancel(User actor, long id, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
         TrainingEntity training = lock(id);
         requireManager(actor, training);
         Instant now = now();
         if (training.getStatus() == TrainingStatus.CANCELLED) {
             log.debug("Skipped cancellation for an already cancelled training [trainingId={}]", id);
-            return trainingMapper.toModel(training);
+            return trainingMapper.toModel(training, language);
         }
         requireUpcoming(training, now, "TRAINING_NOT_CANCELLABLE", "The training cannot be cancelled");
         int cancelledBookings = bookings.cancelForTraining(id, now);
         training.cancel(now);
         log.info("Marked training as cancelled [trainingId={}, actorId={}, cancelledBookings={}]",
                 id, actor.getId(), cancelledBookings);
-        return trainingMapper.toModel(training);
+        return trainingMapper.toModel(training, language);
     }
 
     @Transactional
-    public Training complete(User actor, long id) {
+    public Training complete(User actor, long id, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
         TrainingEntity training = lock(id);
         requireManager(actor, training);
         if (training.getStatus() == TrainingStatus.COMPLETED) {
-            return trainingMapper.toModel(training);
+            return trainingMapper.toModel(training, language);
         }
         Instant now = now();
         if (training.getStatus() != TrainingStatus.OPEN || now.isBefore(training.getEndTime())) {
@@ -176,7 +190,7 @@ public class TrainingService {
                 .stream().map(booking -> booking.getStudent().getId()).toList());
         training.complete(now);
         log.info("Marked training as completed [trainingId={}, actorId={}]", id, actor.getId());
-        return trainingMapper.toModel(training);
+        return trainingMapper.toModel(training, language);
     }
 
     @Transactional
@@ -186,7 +200,8 @@ public class TrainingService {
     }
 
     @Transactional
-    public Booking book(User student, long trainingId) {
+    public Booking book(User student, long trainingId, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
         TrainingEntity training = lock(trainingId);
         Instant now = now();
         requireUpcoming(training, now, "TRAINING_NOT_BOOKABLE", "A booking cannot be created");
@@ -209,7 +224,7 @@ public class TrainingService {
         training.changeBookedCount(1, now);
         log.info("Prepared new booking [bookingId={}, trainingId={}, studentId={}, bookedCount={}]",
                 booking.getId(), trainingId, student.getId(), training.getBookedCount());
-        return bookingMapper.toModel(booking);
+        return bookingMapper.toModel(booking, language);
     }
 
     @Transactional
@@ -236,10 +251,11 @@ public class TrainingService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResponse<Booking> studentBookings(User student, PageRequest page) {
+    public PageResponse<Booking> studentBookings(User student, PageRequest page, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
         return page.read(Sort.by(Sort.Direction.DESC, "createdAt", "id"), pageable ->
                 bookings.findByStudentId(student.getId(), pageable)
-                        .map(bookingMapper::toModel));
+                        .map(booking -> bookingMapper.toModel(booking, language)));
     }
 
     TrainingEntity lock(long id) {

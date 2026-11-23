@@ -4,16 +4,17 @@ import com.gymbooking.auth.model.UserEntity;
 import com.gymbooking.training.model.Attendee;
 import com.gymbooking.training.model.Booking;
 import com.gymbooking.training.model.BookingEntity;
+import com.gymbooking.training.model.TrainingLanguage;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
 public class BookingMapper {
     private final TrainingMapper trainingMapper;
 
-    public Booking toModel(BookingEntity booking) {
+    public Booking toModel(BookingEntity booking, TrainingLanguage language) {
         return new Booking(booking.getId(), booking.getStudent().getId(), booking.getTraining().getId(),
                 booking.getStatus(), booking.getAttendance(), booking.getCreatedAt(), booking.getUpdatedAt(),
-                trainingMapper.toModel(booking.getTraining()));
+                trainingMapper.toModel(booking.getTraining(), language));
     }
 
     public Attendee toAttendee(BookingEntity booking) {

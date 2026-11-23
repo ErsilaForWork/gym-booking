@@ -43,7 +43,7 @@ class TrainerCatalogServiceTest {
     @Test
     void catalogSearchAndRatingAreAppliedBeforePagination() {
         UserEntity ayan = trainer(3, "Ayan", "Ali", "AyanCoach");
-        when(users.catalog(eq("ayanc"), eq(new BigDecimal("4.5")), any(Pageable.class)))
+        when(users.catalog(eq("%ayanc%"), eq(new BigDecimal("4.5")), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(ayan)));
         when(reviews.summarize(3)).thenReturn(summary(new BigDecimal("4.50"), 2));
 
@@ -52,7 +52,7 @@ class TrainerCatalogServiceTest {
         assertEquals(1, result.getItems().size());
         assertEquals("AyanCoach", result.getItems().getFirst().nickName());
         assertEquals(0, new BigDecimal("4.50").compareTo(result.getItems().getFirst().averageRating()));
-        verify(users).catalog(eq("ayanc"), eq(new BigDecimal("4.5")), any(Pageable.class));
+        verify(users).catalog(eq("%ayanc%"), eq(new BigDecimal("4.5")), any(Pageable.class));
     }
 
     @Test
@@ -74,7 +74,7 @@ class TrainerCatalogServiceTest {
                 .thenReturn(List.of(review(20, 3, 9)));
         when(reviews.summarize(3)).thenReturn(summary(new BigDecimal("4.50"), 1));
 
-        var profile = service.profile(student(), 3);
+        var profile = service.profile(student(), 3, null);
 
         assertEquals("AyanCoach", profile.nickName());
         assertEquals(2, profile.upcomingTrainings().size());
@@ -90,13 +90,13 @@ class TrainerCatalogServiceTest {
         assertThrows(com.gymbooking.auth.exception.EmailNotVerifiedException.class,
                 () -> service.catalog(unverified, null, null, new PageRequest()));
         assertThrows(com.gymbooking.auth.exception.EmailNotVerifiedException.class,
-                () -> service.profile(unverified, 3));
+                () -> service.profile(unverified, 3, null));
     }
 
     @Test
     void profileRejectsUnknownOrNonTrainerUser() {
         when(users.findById(99L)).thenReturn(java.util.Optional.empty());
-        assertThrows(EntityNotFoundException.class, () -> service.profile(student(), 99));
+        assertThrows(EntityNotFoundException.class, () -> service.profile(student(), 99, null));
     }
 
     private User student() {

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,8 +29,9 @@ class BookingController {
 
     @PostMapping("/trainings/{id}/bookings")
     @ResponseStatus(HttpStatus.CREATED)
-    Booking book(@AuthenticationPrincipal User student, @PathVariable @Positive long id) {
-        return trainings.book(student, id);
+    Booking book(@AuthenticationPrincipal User student, @PathVariable @Positive long id,
+                 @RequestParam(required = false) String lang) {
+        return trainings.book(student, id, lang);
     }
 
     @DeleteMapping("/bookings/{bookingId}")
@@ -39,7 +41,8 @@ class BookingController {
     }
 
     @GetMapping("/bookings/my")
-    PageResponse<Booking> myBookings(@AuthenticationPrincipal User student, @Valid @ModelAttribute PageRequest page) {
-        return trainings.studentBookings(student, page);
+    PageResponse<Booking> myBookings(@AuthenticationPrincipal User student, @Valid @ModelAttribute PageRequest page,
+                                     @RequestParam(required = false) String lang) {
+        return trainings.studentBookings(student, page, lang);
     }
 }

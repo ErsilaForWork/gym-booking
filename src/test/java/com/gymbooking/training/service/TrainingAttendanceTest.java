@@ -153,7 +153,7 @@ class TrainingAttendanceTest {
         when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
                 .thenReturn(roster.subList(0, 6));
         var actor = role == UserRole.TRAINER ? owner() : user(1, UserRole.ADMIN);
-        var completed = service(END).complete(actor, 42);
+        var completed = service(END).complete(actor, 42, null);
         assertEquals(TrainingStatus.COMPLETED, completed.getStatus());
         assertEquals(6, roster.stream().filter(b -> b.getAttendance() == AttendanceStatus.PRESENT).count());
         assertEquals(4, roster.stream().filter(b -> b.getAttendance() == AttendanceStatus.ABSENT).count());
@@ -161,7 +161,7 @@ class TrainingAttendanceTest {
         assertEquals(10, training.getBookedCount());
         assertEquals(END, roster.get(7).getUpdatedAt());
         assertEquals(START.minusSeconds(10), roster.get(0).getUpdatedAt());
-        assertEquals(END, service(END.plusSeconds(300)).complete(actor, 42).getUpdatedAt());
+        assertEquals(END, service(END.plusSeconds(300)).complete(actor, 42, null).getUpdatedAt());
         verify(bookings, times(1)).findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED);
         verify(rewards, times(1)).awardAttendance(List.of(100L, 101L, 102L, 103L, 104L, 105L));
         assertThrows(ConflictException.class,
@@ -170,11 +170,11 @@ class TrainingAttendanceTest {
 
     @Test
     void preservesCompletionRulesAndDoesNotFinalizeRejectedCompletion() {
-        assertThrows(ConflictException.class, () -> service(END.minusSeconds(1)).complete(owner(), 42));
-        assertThrows(ForbiddenException.class, () -> service(END).complete(user(99, UserRole.TRAINER), 42));
-        assertThrows(ForbiddenException.class, () -> service(END).complete(user(9, UserRole.STUDENT), 42));
+        assertThrows(ConflictException.class, () -> service(END.minusSeconds(1)).complete(owner(), 42, null));
+        assertThrows(ForbiddenException.class, () -> service(END).complete(user(99, UserRole.TRAINER), 42, null));
+        assertThrows(ForbiddenException.class, () -> service(END).complete(user(9, UserRole.STUDENT), 42, null));
         training.cancel(START.minusSeconds(1));
-        assertThrows(ConflictException.class, () -> service(END).complete(owner(), 42));
+        assertThrows(ConflictException.class, () -> service(END).complete(owner(), 42, null));
         verifyNoInteractions(bookings);
         verifyNoInteractions(rewards);
     }
@@ -182,7 +182,7 @@ class TrainingAttendanceTest {
     @Test
     void repeatCompletionDoesNotBackfillLegacyCompletedTraining() {
         training.complete(END.minusSeconds(60));
-        service(END).complete(owner(), 42);
+        service(END).complete(owner(), 42, null);
         verifyNoInteractions(bookings);
         verifyNoInteractions(rewards);
         assertEquals(AttendanceStatus.NOT_MARKED, booking.getAttendance());
@@ -193,8 +193,8 @@ class TrainingAttendanceTest {
         var second = booking(18, 10, BookingStatus.CONFIRMED, AttendanceStatus.ABSENT);
         when(bookings.findByStudentId(eq(9L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(booking)));
         when(bookings.findByStudentId(eq(10L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(second)));
-        var firstHistory = service(END).studentBookings(user(9, UserRole.STUDENT), new PageRequest());
-        var secondHistory = service(END).studentBookings(user(10, UserRole.STUDENT), new PageRequest());
+        var firstHistory = service(END).studentBookings(user(9, UserRole.STUDENT), new PageRequest(), null);
+        var secondHistory = service(END).studentBookings(user(10, UserRole.STUDENT), new PageRequest(), null);
         assertEquals(List.of(9L), firstHistory.getItems().stream().map(Booking::getStudentId).toList());
         assertEquals(AttendanceStatus.NOT_MARKED, firstHistory.getItems().getFirst().getAttendance());
         assertEquals(List.of(10L), secondHistory.getItems().stream().map(Booking::getStudentId).toList());
@@ -242,7 +242,7 @@ class TrainingAttendanceTest {
         when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
                 .thenAnswer(call -> roster.stream().filter(b -> b.getStatus() == BookingStatus.CONFIRMED
                         && b.getAttendance() == AttendanceStatus.PRESENT).toList());
-        service(END).complete(owner(), 42);
+        service(END).complete(owner(), 42, null);
         verify(rewards).awardAttendance(List.of(10L));
     }
 
@@ -260,7 +260,7 @@ class TrainingAttendanceTest {
         factory.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(manager,
                 new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
         var proxy = (TrainingService) factory.getProxy();
-        assertThrows(IllegalStateException.class, () -> proxy.complete(owner(), 42));
+        assertThrows(IllegalStateException.class, () -> proxy.complete(owner(), 42, null));
         verify(manager).rollback(status);
         verify(manager, never()).commit(any());
     }

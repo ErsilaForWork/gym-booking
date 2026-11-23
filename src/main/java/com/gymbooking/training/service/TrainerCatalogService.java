@@ -14,6 +14,7 @@ import com.gymbooking.training.mapper.TrainingMapper;
 import com.gymbooking.training.model.TrainerCard;
 import com.gymbooking.training.model.TrainerProfile;
 import com.gymbooking.training.model.TrainingStatus;
+import com.gymbooking.training.model.TrainingLanguage;
 import com.gymbooking.training.repository.TrainerReviewRepository;
 import com.gymbooking.training.repository.TrainingRepository;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +46,8 @@ public class TrainerCatalogService {
     }
 
     @Transactional(readOnly = true)
-    public TrainerProfile profile(User actor, long trainerId) {
+    public TrainerProfile profile(User actor, long trainerId, String lang) {
+        TrainingLanguage language = TrainingLanguage.parse(lang);
         requireAllowed(actor);
         UserEntity trainer = users.findById(trainerId)
                 .filter(value -> value.getRole() == UserRole.TRAINER && value.isVerified())
@@ -56,7 +58,7 @@ public class TrainerCatalogService {
         BigDecimal rating = average == null ? null : average.setScale(2, RoundingMode.HALF_UP);
         var upcoming = trainings.findByTrainerIdAndStatusAndStartTimeAfterOrderByStartTimeAsc(
                         trainerId, TrainingStatus.OPEN, clock.instant())
-                .stream().map(trainingMapper::toModel).toList();
+                .stream().map(training -> trainingMapper.toModel(training, language)).toList();
         var publicReviews = reviews.findAllByTrainerIdOrderByCreatedAtDescIdDesc(trainerId)
                 .stream().map(feedbackMapper::toReview).toList();
 

@@ -36,8 +36,9 @@ class TrainingController {
     private final TrainingService trainings;
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Training> create(@AuthenticationPrincipal User trainer, @Valid @RequestBody CreateTrainingRequest request) {
-        Training training = trainings.create(trainer, request);
+    ResponseEntity<Training> create(@AuthenticationPrincipal User trainer, @Valid @RequestBody CreateTrainingRequest request,
+                                    @RequestParam(required = false) String lang) {
+        Training training = trainings.create(trainer, request, lang);
         return ResponseEntity.created(URI.create("/api/v1/trainings/" + training.getId())).body(training);
     }
 
@@ -45,28 +46,31 @@ class TrainingController {
     PageResponse<Training> catalog(@RequestParam(defaultValue = "OPEN") TrainingStatus status,
                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                                OffsetDateTime from,
-                               @Valid @ModelAttribute PageRequest page) {
-        return trainings.catalog(status, from, page);
+                               @Valid @ModelAttribute PageRequest page, @RequestParam(required = false) String lang) {
+        return trainings.catalog(status, from, page, lang);
     }
 
     @GetMapping("/{id}")
-    Training detail(@PathVariable @Positive long id) {
-        return trainings.find(id);
+    Training detail(@PathVariable @Positive long id, @RequestParam(required = false) String lang) {
+        return trainings.find(id, lang);
     }
 
     @GetMapping("/my-published")
-    PageResponse<Training> published(@AuthenticationPrincipal User trainer, @Valid @ModelAttribute PageRequest page) {
-        return trainings.published(trainer, page);
+    PageResponse<Training> published(@AuthenticationPrincipal User trainer, @Valid @ModelAttribute PageRequest page,
+                                      @RequestParam(required = false) String lang) {
+        return trainings.published(trainer, page, lang);
     }
 
     @PatchMapping("/{id}/cancel")
-    Training cancel(@AuthenticationPrincipal User actor, @PathVariable @Positive long id) {
-        return trainings.cancel(actor, id);
+    Training cancel(@AuthenticationPrincipal User actor, @PathVariable @Positive long id,
+                     @RequestParam(required = false) String lang) {
+        return trainings.cancel(actor, id, lang);
     }
 
     @PatchMapping("/{id}/complete")
-    Training complete(@AuthenticationPrincipal User actor, @PathVariable @Positive long id) {
-        return trainings.complete(actor, id);
+    Training complete(@AuthenticationPrincipal User actor, @PathVariable @Positive long id,
+                       @RequestParam(required = false) String lang) {
+        return trainings.complete(actor, id, lang);
     }
 
     @GetMapping("/{id}/attendees")

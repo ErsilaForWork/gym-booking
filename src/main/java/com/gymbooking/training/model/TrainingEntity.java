@@ -39,6 +39,24 @@ public class TrainingEntity {
     @Column(nullable = false)
     private String location;
 
+    @Column(nullable = false, length = 150)
+    private String titleKk;
+
+    @Column(nullable = false, length = 150)
+    private String titleEn;
+
+    @Column(nullable = false)
+    private String locationKk;
+
+    @Column(nullable = false)
+    private String locationEn;
+
+    @Column(columnDefinition = "text")
+    private String descriptionKk;
+
+    @Column(columnDefinition = "text")
+    private String descriptionEn;
+
     @Column(nullable = false)
     private Instant startTime;
 

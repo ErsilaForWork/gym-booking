@@ -37,7 +37,8 @@ class TrainerCatalogController {
     }
 
     @GetMapping("/{trainerId}")
-    TrainerProfile profile(@AuthenticationPrincipal User actor, @PathVariable @Positive long trainerId) {
-        return trainers.profile(actor, trainerId);
+    TrainerProfile profile(@AuthenticationPrincipal User actor, @PathVariable @Positive long trainerId,
+                           @RequestParam(required = false) String lang) {
+        return trainers.profile(actor, trainerId, lang);
     }
 }
