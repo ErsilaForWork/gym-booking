@@ -1,9 +1,10 @@
 package com.gymbooking.auth.controller;
 
 import com.gymbooking.auth.config.JwtCookie;
+import com.gymbooking.auth.dto.ChangePasswordRequest;
+import com.gymbooking.auth.dto.EmailRequest;
 import com.gymbooking.auth.dto.LoginRequest;
 import com.gymbooking.auth.dto.RegistrationRequest;
-import com.gymbooking.auth.dto.ResendVerificationRequest;
 import com.gymbooking.auth.dto.UpdateProfileRequest;
 import com.gymbooking.auth.model.User;
 import com.gymbooking.auth.service.AuthService;
@@ -63,7 +64,7 @@ class AuthController {
     }
 
     @PostMapping(path = "/resend-verification", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<ApiMessage> resend(@Valid @RequestBody ResendVerificationRequest request) {
+    ResponseEntity<ApiMessage> resend(@Valid @RequestBody EmailRequest request) {
         auth.resend(request.getEmail());
         return ResponseEntity.accepted().body(new ApiMessage(
                 "If the email needs verification, a link will be sent when available."));
@@ -75,6 +76,13 @@ class AuthController {
         ResponseEntity<User> response = signedIn(HttpStatus.OK, user);
         log.info("Signed in user [userId={}, role={}]", user.getId(), user.getRole());
         return response;
+    }
+
+    @PostMapping(path = "/forgot-password", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<ApiMessage> forgotPassword(@Valid @RequestBody EmailRequest request) {
+        auth.forgotPassword(request.getEmail());
+        return ResponseEntity.accepted().body(new ApiMessage(
+                "If password recovery is available for this email, we will send a message."));
     }
 
     @PostMapping("/logout")
@@ -91,6 +99,12 @@ class AuthController {
     @PatchMapping(path = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
     User updateMe(@AuthenticationPrincipal User user, @RequestBody UpdateProfileRequest request) {
         return auth.updateProfile(user.getId(), request);
+    }
+
+    @PatchMapping(path = "/me/password", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> changePassword(@AuthenticationPrincipal User user, @RequestBody ChangePasswordRequest request) {
+        auth.changePassword(user.getId(), request.getNewPassword());
+        return ResponseEntity.noContent().build();
     }
 
     private ResponseEntity<User> signedIn(HttpStatus status, User user) {

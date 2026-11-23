@@ -24,39 +24,51 @@ public final class PasswordPolicyValidator {
     }
 
     public static void validate(String password) {
+        validate(password, "password");
+    }
+
+    static void validate(String password, String field) {
+        String violation = violationReason(password);
+        if (violation != null) {
+            throw new RequestValidationException(field, violation);
+        }
+    }
+
+    static String violationReason(String password) {
         if (password == null || password.codePointCount(0, password.length()) < 9) {
-            throw invalid("must contain at least 9 Unicode code points");
+            return "must contain at least 9 Unicode code points";
         }
         if (password.length() > 72 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw invalid("must contain at most 72 UTF-8 bytes");
+            return "must contain at most 72 UTF-8 bytes";
         }
         if (password.chars().noneMatch(c -> c >= 'a' && c <= 'z')) {
-            throw invalid("must include a lowercase ASCII letter");
+            return "must include a lowercase ASCII letter";
         }
         if (password.chars().noneMatch(c -> c >= 'A' && c <= 'Z')) {
-            throw invalid("must include an uppercase ASCII letter");
+            return "must include an uppercase ASCII letter";
         }
         if (password.chars().noneMatch(c -> c >= '0' && c <= '9')) {
-            throw invalid("must include a digit");
+            return "must include a digit";
         }
         if (password.chars().noneMatch(c -> SPECIAL.indexOf(c) >= 0)) {
-            throw invalid("must include at least one allowed special character");
+            return "must include at least one allowed special character";
         }
         if (!password.chars().allMatch(PasswordPolicyValidator::isAllowed)) {
-            throw invalid("contains a forbidden character; use only ASCII letters, digits and allowed special characters");
+            return "contains a forbidden character; use only ASCII letters, digits and allowed special characters";
         }
 
         String lowercase = password.toLowerCase(Locale.ROOT);
         if (hasRepeatedBlock(lowercase)) {
-            throw invalid("must not contain three consecutive copies of a character or a block of 2 to 4 characters");
+            return "must not contain three consecutive copies of a character or a block of 2 to 4 characters";
         }
         if (hasSimpleSequence(lowercase)) {
-            throw invalid("must not contain a simple sequence of four or more characters");
+            return "must not contain a simple sequence of four or more characters";
         }
         String normalized = normalizeWeakWord(lowercase);
         if (WEAK_WORDS.stream().anyMatch(normalized::contains)) {
-            throw invalid("must not contain a common weak word or a simple disguise of one");
+            return "must not contain a common weak word or a simple disguise of one";
         }
+        return null;
     }
 
     private static boolean isAllowed(int c) {
@@ -92,9 +104,5 @@ public final class PasswordPolicyValidator {
                 .replace('@', 'a').replace('4', 'a').replace('0', 'o').replace('3', 'e')
                 .replace('1', 'i').replace('!', 'i').replace('$', 's').replace('5', 's').replace('7', 't');
         return NON_LETTERS.matcher(replaced).replaceAll("");
-    }
-
-    private static RequestValidationException invalid(String reason) {
-        return new RequestValidationException("password", reason);
     }
 }

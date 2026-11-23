@@ -7,6 +7,7 @@ import com.gymbooking.common.GlobalExceptionHandler;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.mock.web.*;
@@ -28,11 +29,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class RewardsSecurityTest {
+    private final UserRepository users = mock(UserRepository.class);
+    private final JwtDecoder decoder = mock(JwtDecoder.class);
+    private FilterChainProxy filter;
+
     @AfterEach
     void clearSecurityContext() { SecurityContextHolder.clearContext(); }
 
-    @Test
-    void rewardsNamespaceRequiresVerifiedStudentAndUsesExistingApiErrors() throws Exception {
+    @BeforeEach
+    void configureSecurity() {
         ObjectPostProcessor<Object> processor = new ObjectPostProcessor<>() {
             public <O> O postProcess(O object) { return object; }
         };
@@ -40,16 +45,30 @@ class RewardsSecurityTest {
         authentication.parentAuthenticationManager(mock(AuthenticationManager.class));
         var http = new HttpSecurity(processor, authentication, new HashMap<>());
         http.setSharedObject(org.springframework.context.ApplicationContext.class, new StaticApplicationContext());
-        var users = mock(UserRepository.class);
-        var decoder = mock(JwtDecoder.class);
         var jwt = new JwtCookie(mock(JwtEncoder.class), decoder, false, Clock.systemUTC());
         var json = JsonMapper.builder().build();
         var properties = new AuthProperties();
         properties.setAllowedOrigins("http://localhost:5173");
         SecurityFilterChain configured = new SecurityConfig().apiSecurity(http, jwt, users,
                 new UserMapper(), new GlobalExceptionHandler(json), json, properties);
-        var filter = new FilterChainProxy(configured);
+        filter = new FilterChainProxy(configured);
+    }
 
+    @Test
+    void passwordRecoveryIsPublicAndProfileChangeRequiresVerifiedRole() throws Exception {
+        String profile = "/api/v1/auth/me/password";
+        assertRequest(filter, users, decoder, "POST", "/api/v1/auth/forgot-password", null, 200, null);
+        assertRequest(filter, users, decoder, "PATCH", profile, null, 401, "AUTHENTICATION_REQUIRED");
+        for (UserRole role : UserRole.values()) {
+            assertRequest(filter, users, decoder, "PATCH", profile,
+                    UserEntity.builder().id(9L).role(role).verified(false).build(), 403, "EMAIL_NOT_VERIFIED");
+            assertRequest(filter, users, decoder, "PATCH", profile,
+                    UserEntity.builder().id(9L).role(role).verified(true).build(), 200, null);
+        }
+    }
+
+    @Test
+    void rewardsNamespaceRequiresVerifiedStudentAndUsesExistingApiErrors() throws Exception {
         for (String path : List.of("/api/v1/rewards/my", "/api/v1/rewards/my/purchases", "/api/v1/rewards/future")) {
             for (String method : List.of("GET", "POST")) {
                 assertRequest(filter, users, decoder, method, path, null, 401, "AUTHENTICATION_REQUIRED");

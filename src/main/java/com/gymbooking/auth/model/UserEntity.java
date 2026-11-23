@@ -61,6 +61,11 @@ public class UserEntity {
         updatedAt = now;
     }
 
+    public void changePasswordHash(String hash, Instant now) {
+        passwordHash = hash;
+        updatedAt = now;
+    }
+
     public boolean editProfile(String firstName, String lastName, String nickName, Instant now) {
         String nextFirstName = Objects.requireNonNullElse(firstName, this.firstName);
         String nextLastName = Objects.requireNonNullElse(lastName, this.lastName);

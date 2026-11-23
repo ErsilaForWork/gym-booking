@@ -96,12 +96,13 @@ class SecurityConfig {
                         }))
                 .authorizeHttpRequests(rules -> rules
                         .requestMatchers(HttpMethod.POST, API + "/auth/register", API + "/auth/login",
-                                API + "/auth/resend-verification").permitAll()
+                                API + "/auth/resend-verification", API + "/auth/forgot-password").permitAll()
                         .requestMatchers(HttpMethod.GET, API + "/auth/verify-email").permitAll()
                         .requestMatchers(HttpMethod.HEAD, API + "/auth/verify-email").permitAll()
                         .requestMatchers(HttpMethod.POST, API + "/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, API + "/auth/me").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, API + "/auth/me").hasAnyRole("STUDENT", "TRAINER", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, API + "/auth/me", API + "/auth/me/password")
+                        .hasAnyRole("STUDENT", "TRAINER", "ADMIN")
                         .requestMatchers(API + "/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, API + "/trainings").hasRole("TRAINER")
                         .requestMatchers(HttpMethod.POST, API + "/trainings/{id}/bookings").hasRole("STUDENT")

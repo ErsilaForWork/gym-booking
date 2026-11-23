@@ -10,7 +10,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class ResendVerificationRequest {
+public class EmailRequest {
     @NotBlank
     @Email
     @Size(max = 255)

@@ -95,12 +95,7 @@ public class AuthService {
     @Transactional
     public User updateProfile(long userId, UpdateProfileRequest request) {
         ProfileFields profile = request.validatedProfile();
-        UserEntity account = users.findLockedById(userId)
-                .orElseThrow(() -> new UnauthorizedException("AUTHENTICATION_REQUIRED",
-                        "A valid jwt_token cookie is required. Sign in and retry."));
-        if (!account.isVerified()) {
-            throw new EmailNotVerifiedException();
-        }
+        UserEntity account = verifiedProfileForUpdate(userId);
         if (account.editProfile(profile.firstName(), profile.lastName(), profile.nickName(), now())) {
             try {
                 users.flush();
@@ -124,6 +119,44 @@ public class AuthService {
             throw new EmailNotVerifiedException();
         }
         return userMapper.toModel(account);
+    }
+
+    @Transactional
+    public void changePassword(long userId, String newPassword) {
+        UserEntity account = verifiedProfileForUpdate(userId);
+        PasswordPolicyValidator.validate(newPassword, "newPassword");
+        if (passwords.matches(newPassword, account.getPasswordHash())) {
+            throw new RequestValidationException("newPassword", "must differ from the current password");
+        }
+        account.changePasswordHash(passwords.encode(newPassword), now());
+    }
+
+    @Transactional
+    public void forgotPassword(String email) {
+        UserEntity account = users.findLockedByEmail(normalizeEmail(email)).orElse(null);
+        if (account == null || !account.isVerified()
+                || (account.getRole() != UserRole.STUDENT && account.getRole() != UserRole.TRAINER)) {
+            return;
+        }
+        String password;
+        do {
+            byte[] bytes = new byte[24];
+            random.nextBytes(bytes);
+            password = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        } while (PasswordPolicyValidator.violationReason(password) != null
+                || passwords.matches(password, account.getPasswordHash()));
+        account.changePasswordHash(passwords.encode(password), now());
+        events.publishEvent(new PasswordResetEmailRequested(account.getId(), account.getEmail(), password));
+    }
+
+    private UserEntity verifiedProfileForUpdate(long userId) {
+        UserEntity account = users.findLockedById(userId)
+                .orElseThrow(() -> new UnauthorizedException("AUTHENTICATION_REQUIRED",
+                        "A valid jwt_token cookie is required. Sign in and retry."));
+        if (!account.isVerified()) {
+            throw new EmailNotVerifiedException();
+        }
+        return account;
     }
 
     @Transactional
