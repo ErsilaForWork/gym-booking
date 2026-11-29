@@ -33,6 +33,17 @@ public class BookingPaymentService {
         lockUsers(List.of(studentId));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void prepareUsers(List<Long> userIds) {
+        lockUsers(userIds);
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    public List<Long> affectedStudentIds(long trainingId) {
+        return payments.findStudentIdsByTrainingIdAndStatus(trainingId,PaymentStatus.HELD).stream()
+                .distinct().toList();
+    }
+
     @Transactional(readOnly = true)
     public BookingQuote quote(long studentId, TrainingEntity training, Long discountId) {
         BigDecimal price = training.getPrice();
@@ -70,17 +81,17 @@ public class BookingPaymentService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void refund(BookingEntity booking) {
-        var payment = payments.findByBookingId(booking.getId()).filter(p -> p.getStatus() == PaymentStatus.HELD);
-        if (payment.isEmpty()) return; // Legacy bookings were free; settled payments are final.
-        lockUsers(List.of(payment.get().getStudentId()));
-        refundLocked(payment.get());
+        if (booking.getSubscriptionId() != null) return;
+        var studentId = payments.findHeldStudentIdByBookingId(booking.getId());
+        if (studentId.isEmpty()) return; // Legacy bookings were free; settled payments are final.
+        lockUsers(List.of(studentId.get()));
+        payments.findLockedHeldByBookingId(booking.getId()).ifPresent(this::refundLocked);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void refundTraining(long trainingId) {
-        var held = payments.findByTrainingIdAndStatus(trainingId, PaymentStatus.HELD);
-        lockUsers(held.stream().map(BookingPaymentEntity::getStudentId).toList());
-        held.forEach(this::refundLocked);
+        lockUsers(payments.findStudentIdsByTrainingIdAndStatus(trainingId,PaymentStatus.HELD));
+        payments.findLockedByTrainingIdAndStatus(trainingId,PaymentStatus.HELD).forEach(this::refundLocked);
     }
 
     private void refundLocked(BookingPaymentEntity payment) {
@@ -96,10 +107,12 @@ public class BookingPaymentService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void settle(TrainingEntity training, List<BookingEntity> confirmed) {
         // Training -> all users sorted -> wallets/rewards. Never acquire a training lock while holding a user lock.
-        // Include the roster before awarding stars, including legacy bookings without a payment row.
-        lockUsers(Stream.concat(Stream.of(training.getTrainerId()),
-                confirmed.stream().map(booking -> booking.getStudent().getId())).toList());
-        var held = payments.findByTrainingIdAndStatus(training.getId(), PaymentStatus.HELD);
+        // Include the roster and any durable payment rows not tied to a booking.
+        var candidates = payments.findStudentIdsByTrainingIdAndStatus(training.getId(),PaymentStatus.HELD);
+        lockUsers(Stream.concat(Stream.concat(Stream.of(training.getTrainerId()),
+                        confirmed.stream().map(booking -> booking.getStudent().getId())),
+                candidates.stream()).toList());
+        var held = payments.findLockedByTrainingIdAndStatus(training.getId(), PaymentStatus.HELD);
         BigDecimal total = held.stream().map(BookingPaymentEntity::getPaidAmount).reduce(Money.ZERO, BigDecimal::add);
         if (total.signum() > 0) {
             wallets.creditLocked(training.getTrainerId(), total);

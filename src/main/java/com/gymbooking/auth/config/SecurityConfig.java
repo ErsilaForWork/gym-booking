@@ -108,6 +108,13 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, API + "/trainings/{id}/bookings", API + "/trainings/{id}/bookings/quote").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.POST, API + "/wallet/my/top-ups").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.POST, API + "/wallet/my/withdrawals").hasRole("TRAINER")
+                        .requestMatchers(HttpMethod.POST, API + "/subscription-plans").hasRole("TRAINER")
+                        .requestMatchers(HttpMethod.GET, API + "/subscription-plans/my").hasRole("TRAINER")
+                        .requestMatchers(HttpMethod.PATCH, API + "/subscription-plans/{planId}",
+                                API + "/subscription-plans/{planId}/deactivate").hasRole("TRAINER")
+                        .requestMatchers(HttpMethod.GET, API + "/subscription-plans",
+                                API + "/subscription-plans/{planId}").hasAnyRole("STUDENT","TRAINER","ADMIN")
+                        .requestMatchers(API + "/subscriptions/**").hasRole("STUDENT")
                         .requestMatchers(API + "/wallet/**").hasAnyRole("STUDENT", "TRAINER")
                         .requestMatchers(API + "/bookings/**").hasRole("STUDENT")
                         .requestMatchers(API + "/rewards/**").hasRole("STUDENT")

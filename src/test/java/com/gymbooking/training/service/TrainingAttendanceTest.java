@@ -154,6 +154,7 @@ class TrainingAttendanceTest {
                 .thenReturn(roster.subList(7, 10));
         when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
                 .thenReturn(roster.subList(0, 6));
+        when(bookings.findByTrainingIdAndStatus(42, BookingStatus.CONFIRMED)).thenReturn(roster);
         var actor = role == UserRole.TRAINER ? owner() : user(1, UserRole.ADMIN);
         var completed = service(END).complete(actor, 42, null);
         assertEquals(TrainingStatus.COMPLETED, completed.getStatus());
@@ -164,7 +165,7 @@ class TrainingAttendanceTest {
         assertEquals(END, roster.get(7).getUpdatedAt());
         assertEquals(START.minusSeconds(10), roster.get(0).getUpdatedAt());
         assertEquals(END, service(END.plusSeconds(300)).complete(actor, 42, null).getUpdatedAt());
-        verify(bookings, times(1)).findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED);
+        verify(bookings, times(1)).findByTrainingIdAndStatus(42, BookingStatus.CONFIRMED);
         verify(rewards, times(1)).awardAttendance(8L, List.of(100L, 101L, 102L, 103L, 104L, 105L));
         assertThrows(ConflictException.class,
                 () -> service(END).markAttendance(owner(), 42, 20, AttendanceStatus.ABSENT));
@@ -241,18 +242,18 @@ class TrainingAttendanceTest {
         service(START.plusSeconds(2)).markAttendance(owner(), 42, 18, AttendanceStatus.PRESENT);
         verifyNoInteractions(rewards);
         List<BookingEntity> roster = List.of(booking, correctedToPresent, cancelled);
-        when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
-                .thenAnswer(call -> roster.stream().filter(b -> b.getStatus() == BookingStatus.CONFIRMED
-                        && b.getAttendance() == AttendanceStatus.PRESENT).toList());
+        when(bookings.findByTrainingIdAndStatus(42, BookingStatus.CONFIRMED))
+                .thenReturn(List.of(booking, correctedToPresent));
         service(END).complete(owner(), 42, null);
         verify(rewards).awardAttendance(8L, List.of(10L));
     }
 
     @Test
     void awardFailureRollsBackTheEntireCompletionTransaction() {
-        when(bookings.findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT))
-                .thenReturn(List.of(booking(18, 10, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT),
-                        booking(19, 11, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT)));
+        var first = booking(18, 10, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT);
+        var second = booking(19, 11, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT);
+        when(bookings.findByTrainingIdAndStatus(42, BookingStatus.CONFIRMED))
+                .thenReturn(List.of(first, second));
         doThrow(new IllegalStateException("second student's write failed"))
                 .when(rewards).awardAttendance(8L, List.of(10L, 11L));
         var manager = mock(org.springframework.transaction.PlatformTransactionManager.class);

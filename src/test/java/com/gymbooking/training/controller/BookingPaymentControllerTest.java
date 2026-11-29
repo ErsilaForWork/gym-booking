@@ -46,6 +46,34 @@ class BookingPaymentControllerTest {
         assertEquals(201,mvc.perform(post("/api/v1/trainings/42/bookings").param("lang","kk").contentType("application/json").content("{\"discountPurchaseId\":5}")).andReturn().getResponse().getStatus());
         verify(service).book(student,42,"kk",5L);
     }
+    @Test void subscriptionRequestAndQuoteExposeWalletChargeSeparately() throws Exception {
+        when(service.quoteWithSubscription(student,42,55L)).thenReturn(new BookingQuote(
+                new BigDecimal("4000.00"),null,0,BigDecimal.ZERO,"KZT",
+                true,55L,1,2,BigDecimal.ZERO));
+        var response=mvc.perform(post("/api/v1/trainings/42/bookings/quote").contentType("application/json")
+                .content("{\"subscriptionId\":55}")).andReturn().getResponse();
+        assertEquals(200,response.getStatus());
+        var json=JsonMapper.builder().build().readTree(response.getContentAsString());
+        assertEquals(4000,json.path("originalPrice").asInt());
+        assertEquals(0,json.path("total").asInt());
+        assertEquals(0,json.path("additionalWalletPayment").asInt());
+        assertEquals(55,json.path("subscriptionId").asLong());
+        assertEquals(2,json.path("subscriptionRemainingSessions").asInt());
+        verify(service,never()).bookWithSubscription(any(),anyLong(),any(),anyLong());
+        assertEquals(201,mvc.perform(post("/api/v1/trainings/42/bookings").contentType("application/json")
+                .content("{\"subscriptionId\":55}")).andReturn().getResponse().getStatus());
+        verify(service).bookWithSubscription(student,42,null,55L);
+    }
+
+    @Test void bookingRejectsSubscriptionCombinedWithDiscount() throws Exception {
+        for (String path : new String[]{"/api/v1/trainings/42/bookings","/api/v1/trainings/42/bookings/quote"}) {
+            var response=mvc.perform(post(path).contentType("application/json")
+                    .content("{\"subscriptionId\":55,\"discountPurchaseId\":5}")).andReturn().getResponse();
+            assertEquals(400,response.getStatus());
+            assertTrue(response.getContentAsString().contains("VALIDATION_FAILED"));
+        }
+        verifyNoInteractions(service);
+    }
     @Test void invalidAndTamperedRequestsNeverReachBookingService() throws Exception {
         for(String body:new String[]{"{\"discountPurchaseId\":-1}","{\"discountPurchaseId\":5.5}","{\"paidAmount\":1}","{\"studentId\":10}","{\"discountPercent\":100}"}) {
             var response=mvc.perform(post("/api/v1/trainings/42/bookings").contentType("application/json").content(body)).andReturn().getResponse();

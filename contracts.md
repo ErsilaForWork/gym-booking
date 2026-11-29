@@ -1100,6 +1100,24 @@ Quote проверяет состояние/время тренировки, о�
 
 Это фрагмент ответа: в нём также есть `id`, `studentId`, `trainingId`, `status`, `attendance`, даты и вложенная карточка `training`. Эти значения фиксируются при записи, отображаются в `/bookings/my` и остаются историческими после возврата. Сервер заново проверяет условия, баланс и скидку, сам вычисляет итог и одной транзакцией создаёт бронь, занимает место, списывает деньги и расходует скидку.
 
+При обычной оплате `paymentMethod:"WALLET"`, `subscriptionId:null`, `additionalWalletPayment` равен `paidAmount`. При абонементной записи ответ содержит `subscriptionId`, `paymentMethod:"SUBSCRIPTION"`, полную исходную `originalPrice`, `paidAmount:0.00` и `additionalWalletPayment:0.00`. Quote абонементной записи сохраняет `originalPrice` тренировки, но `total:0.00` и `additionalWalletPayment:0.00`.
+
+```json
+{
+  "id": 17,
+  "studentId": 9,
+  "trainingId": 42,
+  "status": "CONFIRMED",
+  "originalPrice": 4000.00,
+  "discountPurchaseId": null,
+  "discountPercent": 0,
+  "paidAmount": 0.00,
+  "subscriptionId": 55,
+  "paymentMethod": "SUBSCRIPTION",
+  "additionalWalletPayment": 0.00
+}
+```
+
 | Условие | Ответ / поведение |
 | --- | --- |
 | Нет тренировки / закрыта или началась / есть активная бронь / нет мест | Прежние `404 NOT_FOUND` / `409 TRAINING_NOT_BOOKABLE` / `409 ALREADY_BOOKED` / `409 TRAINING_FULL` |
@@ -1121,3 +1139,45 @@ Quote проверяет состояние/время тренировки, о�
 Контрольный сценарий: цена 4000, скидка 25% → списано и удержано 3000. При отмене возвращается 3000 и скидка. При последующей новой записи с этой скидкой и завершении занятия тренер получает ровно 3000, независимо от посещения. До завершения эти деньги вывести нельзя.
 
 Миграция `V7__training_payments_and_trainer_rewards.sql` добавляет новые структуры без изменения V1–V6. Проверки выполняются юнит-тестами без приложения, Docker, БД и запуска миграций; миграцию проверяет Ерсултан.
+
+## 17. Абонементы и подписки
+
+### План тренера
+
+Подтвержденный `TRAINER` вызывает `POST /subscription-plans` с `name`, необязательным `description`, положительными `price`, `sessionCount` и `validityDays`.
+
+```json
+{"name":"Monthly Fitness Pass","description":"12 training sessions within 30 days","price":20000.00,"sessionCount":12,"validityDays":30}
+```
+
+Ответ содержит `id`, `trainerId`, снапшот полей плана, `currency:"KZT"`, `active`, `createdAt`, `updatedAt`. `GET /subscription-plans/my` показывает свои активные и неактивные планы. `PATCH /subscription-plans/{planId}` частично обновляет только поля тела. `PATCH /subscription-plans/{planId}/deactivate` возвращает `204` и не меняет покупки.
+
+Каталог `GET /subscription-plans?trainerId=10&page=0&size=20` доступен подтвержденным ролям и показывает только активные планы. Детали неактивного плана доступны только его тренеру.
+
+### Покупка студентом
+
+Подтвержденный `STUDENT` покупает план по `POST /subscriptions/purchase`:
+
+```json
+{"planId":5,"requestId":"c87e89ed-ed1e-45d4-920f-98c661f4717c"}
+```
+
+Ожидается `200` с `id`, `planId`, `trainerId`, `name`, `price`, `currency:"KZT"`, `totalSessions`, `remainingSessions`, `status`, `purchasedAt`, `expiresAt`. Повтор UUID с тем же планом не списывает баланс повторно; другой план — `409 IDEMPOTENCY_CONFLICT`.
+
+Списки: `GET /subscriptions/my` возвращает активные, исчерпанные и истекшие покупки; `GET /subscriptions/{subscriptionId}` доступен только владельцу-студенту. Подхождение статусов: `EXPIRED` при `now >= expiresAt`, иначе `EXHAUSTED` при нуле занятий, иначе `ACTIVE`.
+
+### Бронирование абонементом
+
+Вариант запроса записи:
+
+```json
+{"subscriptionId":42}
+```
+
+Нельзя сочетать `subscriptionId` и `discountPurchaseId`. Покупка должна принадлежать студенту и тренеру тренировки, не истечь, иметь остаток занятия, а тренировка должна начаться строго до истечения. Ошибки: `SUBSCRIPTION_PLAN_NOT_ACTIVE`, `SUBSCRIPTION_EXPIRED`, `SUBSCRIPTION_EXHAUSTED`, `SUBSCRIPTION_TRAINER_MISMATCH`, `SUBSCRIPTION_NOT_ELIGIBLE`, `INSUFFICIENT_FUNDS`, `IDEMPOTENCY_CONFLICT`.
+
+Quote `POST /trainings/{id}/bookings/quote` принимает тот же JSON и дополнительно возвращает `useSubscription`, `subscriptionId`, `subscriptionSessionsRequired`, `subscriptionRemainingSessions`, `additionalWalletPayment:0.00`; для такого quote `originalPrice` — цена тренировки, `total:0.00`. Quote ничего не изменяет. Реальная запись уменьшает остаток один раз и резервирует долю в KZT.
+
+Отмена до начала восстанавливает ровно одно занятие и переводит резерв в `RELEASED`, не возвращая обычный кошелёк. Отмена/удаление тренировки делает то же для всех незавершенных броней абонементом. Завершение тренировки переводит резервы в `SETTLED` и единожды начисляет доли тренеру. Статус истекшего абонемента не меняет отмену остатка автоматически.
+
+`V8__create_subscriptions.sql` создаёт таблицы абонементов. `V9__preserve_subscription_usage_and_allocation.sql` добавляет повторно используемые allocation slots, типы `PURCHASE`/`SESSION` и статус покупки `PURCHASED`, а также оставляет `booking_id_snapshot` после физического удаления брони. Неиспользованные предоплаченные средства остаются явно в истории покупки после истечения; окончательный возврат/зачёт не реализован и требует бизнес-решения.

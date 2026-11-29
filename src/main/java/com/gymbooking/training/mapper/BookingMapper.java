@@ -15,7 +15,11 @@ public class BookingMapper {
         return new Booking(booking.getId(), booking.getStudent().getId(), booking.getTraining().getId(),
                 booking.getStatus(), booking.getAttendance(), booking.getCreatedAt(), booking.getUpdatedAt(),
                 trainingMapper.toModel(booking.getTraining(), language), booking.getOriginalPrice(),
-                booking.getDiscountPurchaseId(), booking.getDiscountPercent(), booking.getPaidAmount());
+                booking.getDiscountPurchaseId(), booking.getDiscountPercent(), booking.getPaidAmount(),
+                booking.getSubscriptionId(),booking.getSubscriptionId() == null
+                        ? com.gymbooking.training.model.BookingPaymentMethod.WALLET
+                        : com.gymbooking.training.model.BookingPaymentMethod.SUBSCRIPTION,
+                booking.getPaidAmount());
     }
 
     public Attendee toAttendee(BookingEntity booking) {

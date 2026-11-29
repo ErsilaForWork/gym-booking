@@ -30,8 +30,11 @@ import com.gymbooking.rewards.service.RewardsService;
 import com.gymbooking.payment.service.BookingPaymentService;
 import com.gymbooking.payment.model.BookingQuote;
 import com.gymbooking.payment.service.WalletService;
-import lombok.RequiredArgsConstructor;
+import com.gymbooking.payment.service.Money;
+import com.gymbooking.subscription.service.SubscriptionService;
+import com.gymbooking.subscription.dto.PurchasedSubscriptionResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -42,10 +45,10 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class TrainingService {
     private final TrainingRepository trainings;
     private final BookingRepository bookings;
@@ -55,6 +58,29 @@ public class TrainingService {
     private final RewardsService rewards;
     private final Clock clock;
     private final BookingPaymentService payments;
+    private final SubscriptionService subscriptions;
+
+    // Preserve source compatibility for existing unit tests and callers.
+    public TrainingService(TrainingRepository trainings, BookingRepository bookings, UserRepository users,
+                           TrainingMapper trainingMapper, BookingMapper bookingMapper, RewardsService rewards,
+                           Clock clock, BookingPaymentService payments) {
+        this(trainings, bookings, users, trainingMapper, bookingMapper, rewards, clock, payments, null);
+    }
+
+    @Autowired
+    public TrainingService(TrainingRepository trainings, BookingRepository bookings, UserRepository users,
+                           TrainingMapper trainingMapper, BookingMapper bookingMapper, RewardsService rewards,
+                           Clock clock, BookingPaymentService payments, SubscriptionService subscriptions) {
+        this.trainings = trainings;
+        this.bookings = bookings;
+        this.users = users;
+        this.trainingMapper = trainingMapper;
+        this.bookingMapper = bookingMapper;
+        this.rewards = rewards;
+        this.clock = clock;
+        this.payments = payments;
+        this.subscriptions = subscriptions;
+    }
 
     @Transactional
     public Training create(User trainer, CreateTrainingRequest request, String lang) {
@@ -169,7 +195,8 @@ public class TrainingService {
             return trainingMapper.toModel(training, language);
         }
         requireUpcoming(training, now, "TRAINING_NOT_CANCELLABLE", "The training cannot be cancelled");
-        // The bulk update bypasses individual bookings: refund before changing their status.
+        prepareTrainingFinancialUsers(training);
+        if (subscriptions != null) subscriptions.releaseTraining(id);
         payments.refundTraining(id);
         int cancelledBookings = bookings.cancelForTraining(id, now);
         training.cancel(now);
@@ -191,13 +218,16 @@ public class TrainingService {
             throw new ConflictException("TRAINING_NOT_COMPLETABLE",
                     "Only an open training that has reached its end time can be completed.");
         }
-        bookings.findByTrainingIdAndStatusAndAttendance(id, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED)
+        List<BookingEntity> confirmed = bookings.findByTrainingIdAndStatus(id,BookingStatus.CONFIRMED);
+        prepareTrainingFinancialUsers(training,confirmed);
+        confirmed.stream().filter(booking -> booking.getAttendance() == AttendanceStatus.NOT_MARKED)
                 .forEach(booking -> booking.markAttendance(AttendanceStatus.ABSENT, now));
-        payments.settle(training, bookings.findByTrainingIdAndStatus(id, BookingStatus.CONFIRMED));
+        payments.settle(training, confirmed);
+        if (subscriptions != null) subscriptions.settleTraining(id, training.getTrainerId());
         if (training.isRewardsEnabled()) {
-            rewards.awardAttendance(training.getTrainerId(), bookings
-                    .findByTrainingIdAndStatusAndAttendance(id, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT)
-                    .stream().map(booking -> booking.getStudent().getId()).toList());
+            rewards.awardAttendance(training.getTrainerId(), confirmed.stream()
+                    .filter(booking -> booking.getAttendance() == AttendanceStatus.PRESENT)
+                    .map(booking -> booking.getStudent().getId()).toList());
         }
         training.complete(now);
         log.info("Marked training as completed [trainingId={}, actorId={}]", id, actor.getId());
@@ -207,6 +237,8 @@ public class TrainingService {
     @Transactional
     public void delete(User admin, long id) {
         TrainingEntity training = lock(id);
+        prepareTrainingFinancialUsers(training);
+        if (subscriptions != null) subscriptions.releaseTraining(id);
         payments.refundTraining(id);
         trainings.delete(training);
         log.info("Marked training for deletion [trainingId={}, adminId={}]", id, admin.getId());
@@ -223,6 +255,17 @@ public class TrainingService {
         TrainingEntity training = training(trainingId);
         requireBookable(student, training, now());
         return payments.quote(student.getId(), training, discountPurchaseId);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public BookingQuote quoteWithSubscription(User student, long trainingId, long subscriptionId) {
+        WalletService.requireRole(student, UserRole.STUDENT);
+        TrainingEntity training = training(trainingId);
+        requireBookable(student, training, now());
+        if (subscriptions == null) throw new ConflictException("SUBSCRIPTION_NOT_ELIGIBLE","Subscriptions are unavailable.");
+        PurchasedSubscriptionResponse subscription = subscriptions.validateQuote(student,training,subscriptionId);
+        return new BookingQuote(training.getPrice(),null,0,Money.ZERO,"KZT",
+                true,subscription.id(),1,subscription.remainingSessions(),Money.ZERO);
     }
 
     @Transactional
@@ -245,6 +288,28 @@ public class TrainingService {
         log.info("Prepared new booking [bookingId={}, trainingId={}, studentId={}, bookedCount={}]",
                 booking.getId(), trainingId, student.getId(), training.getBookedCount());
         return bookingMapper.toModel(booking, language);
+    }
+
+    @Transactional
+    public Booking bookWithSubscription(User student, long trainingId, String lang, long subscriptionId) {
+        WalletService.requireRole(student, UserRole.STUDENT);
+        if (subscriptions == null) throw new ConflictException("SUBSCRIPTION_NOT_ELIGIBLE","Subscriptions are unavailable.");
+        TrainingLanguage language = TrainingLanguage.parse(lang);
+        TrainingEntity training = lock(trainingId);
+        Instant now = now();
+        requireBookable(student, training, now);
+        payments.prepareUsers(List.of(student.getId(),training.getTrainerId()));
+        subscriptions.validateQuote(student,training,subscriptionId);
+        BookingEntity booking = bookings.save(BookingEntity.builder()
+                .training(training).student(users.getReferenceById(student.getId()))
+                .status(BookingStatus.CONFIRMED).createdAt(now).updatedAt(now)
+                .subscriptionId(subscriptionId).build());
+        booking.recordSubscription(subscriptionId);
+        subscriptions.reserve(student,training,subscriptionId,booking.getId(),now);
+        training.changeBookedCount(1,now);
+        log.info("Prepared subscription booking [bookingId={}, trainingId={}, studentId={}, subscriptionId={}]",
+                booking.getId(),trainingId,student.getId(),subscriptionId);
+        return bookingMapper.toModel(booking,language);
     }
 
     // Shared time/capacity/duplicate policy, reusable by a future subscription booking.
@@ -279,7 +344,9 @@ public class TrainingService {
         }
         Instant now = now();
         requireUpcoming(training, now, "BOOKING_NOT_CANCELLABLE", "The booking cannot be cancelled");
-        payments.refund(current);
+        payments.prepareUsers(List.of(student.getId(),training.getTrainerId()));
+        if (current.getSubscriptionId() == null) payments.refund(current);
+        if (subscriptions != null) subscriptions.releaseBooking(id);
         current.cancel(now);
         training.changeBookedCount(-1, now);
         log.info("Marked booking as cancelled [bookingId={}, trainingId={}, studentId={}, bookedCount={}]",
@@ -305,6 +372,20 @@ public class TrainingService {
     private static EntityNotFoundException missingEntity(String entity, long id) {
         log.debug("Did not find requested entity [entity={}, id={}]", entity, id);
         return new EntityNotFoundException(entity, id);
+    }
+
+    private void prepareTrainingFinancialUsers(TrainingEntity training) {
+        prepareTrainingFinancialUsers(training,bookings.findByTrainingIdAndStatus(
+                training.getId(),BookingStatus.CONFIRMED));
+    }
+
+    private void prepareTrainingFinancialUsers(TrainingEntity training,List<BookingEntity> confirmed) {
+        List<Long> userIds = new java.util.ArrayList<>();
+        userIds.add(training.getTrainerId());
+        userIds.addAll(confirmed.stream().map(booking -> booking.getStudent().getId()).toList());
+        userIds.addAll(payments.affectedStudentIds(training.getId()));
+        if (subscriptions != null) userIds.addAll(subscriptions.affectedTrainingUserIds(training.getId()));
+        payments.prepareUsers(userIds);
     }
 
     static void requireManager(User actor, TrainingEntity training) {

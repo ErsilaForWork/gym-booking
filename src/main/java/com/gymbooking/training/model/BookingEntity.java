@@ -62,12 +62,21 @@ public class BookingEntity {
     @Column(nullable = false) private int discountPercent;
     @Builder.Default @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal paidAmount = Money.ZERO;
+    private Long subscriptionId;
 
     public void recordPayment(BigDecimal originalPrice, Long discountPurchaseId, int discountPercent, BigDecimal paidAmount) {
         this.originalPrice=originalPrice;
         this.discountPurchaseId=discountPurchaseId;
         this.discountPercent=discountPercent;
         this.paidAmount=paidAmount;
+    }
+
+    public void recordSubscription(Long subscriptionId) {
+        this.subscriptionId = subscriptionId;
+        this.originalPrice = training.getPrice();
+        this.discountPurchaseId = null;
+        this.discountPercent = 0;
+        this.paidAmount = Money.ZERO;
     }
 
     public void cancel(Instant now) {

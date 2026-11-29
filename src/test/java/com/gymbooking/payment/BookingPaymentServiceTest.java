@@ -33,7 +33,16 @@ class BookingPaymentServiceTest {
         when(rewards.discountPercent(9,8,5)).thenReturn(25);
         when(payments.save(any())).thenAnswer(c -> {payment=c.getArgument(0);return payment;});
         when(payments.findByBookingId(17L)).thenAnswer(c -> Optional.ofNullable(payment));
+        when(payments.findHeldStudentIdByBookingId(17L)).thenAnswer(c ->
+                payment != null && payment.getStatus() == PaymentStatus.HELD
+                        ? Optional.of(payment.getStudentId()) : Optional.empty());
+        when(payments.findLockedHeldByBookingId(17L)).thenAnswer(c ->
+                payment != null && payment.getStatus() == PaymentStatus.HELD ? Optional.of(payment) : Optional.empty());
         when(payments.findByTrainingIdAndStatus(42,PaymentStatus.HELD)).thenAnswer(c -> payment != null && payment.getStatus()==PaymentStatus.HELD ? List.of(payment):List.of());
+        when(payments.findStudentIdsByTrainingIdAndStatus(42,PaymentStatus.HELD)).thenAnswer(c ->
+                payment != null && payment.getStatus()==PaymentStatus.HELD ? List.of(payment.getStudentId()):List.of());
+        when(payments.findLockedByTrainingIdAndStatus(42,PaymentStatus.HELD)).thenAnswer(c ->
+                payment != null && payment.getStatus()==PaymentStatus.HELD ? List.of(payment):List.of());
     }
     @Test void quoteDoesNotSpendAndPaymentUsesSameRounding() {
         var quote = service.quote(9,training,5L);
@@ -100,5 +109,14 @@ class BookingPaymentServiceTest {
         training=TrainingEntity.builder().price(new BigDecimal("0.01")).trainerId(8).rewardsEnabled(true).build();
         when(rewards.discountPercent(9,8,5)).thenReturn(50);
         assertEquals(new BigDecimal("0.01"),service.quote(9,training,5L).total());
+    }
+
+    @Test void prepareUsersLocksDistinctIdsInAscendingOrder() {
+        service.prepareUsers(List.of(19L,4L,19L,8L));
+        var order = inOrder(users);
+        order.verify(users).findLockedById(4L);
+        order.verify(users).findLockedById(8L);
+        order.verify(users).findLockedById(19L);
+        verify(users,times(3)).findLockedById(anyLong());
     }
 }

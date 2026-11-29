@@ -18,4 +18,7 @@ public class Booking {
     Long discountPurchaseId;
     int discountPercent;
     java.math.BigDecimal paidAmount;
+    Long subscriptionId;
+    BookingPaymentMethod paymentMethod;
+    java.math.BigDecimal additionalWalletPayment;
 }
