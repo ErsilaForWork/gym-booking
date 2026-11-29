@@ -19,6 +19,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.math.BigDecimal;
+import com.gymbooking.payment.service.Money;
 
 @Entity
 @Getter
@@ -53,6 +55,20 @@ public class BookingEntity {
 
     @Column(nullable = false)
     private Instant updatedAt;
+
+    @Builder.Default @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal originalPrice = Money.ZERO;
+    private Long discountPurchaseId;
+    @Column(nullable = false) private int discountPercent;
+    @Builder.Default @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal paidAmount = Money.ZERO;
+
+    public void recordPayment(BigDecimal originalPrice, Long discountPurchaseId, int discountPercent, BigDecimal paidAmount) {
+        this.originalPrice=originalPrice;
+        this.discountPurchaseId=discountPurchaseId;
+        this.discountPercent=discountPercent;
+        this.paidAmount=paidAmount;
+    }
 
     public void cancel(Instant now) {
         status = BookingStatus.CANCELLED;

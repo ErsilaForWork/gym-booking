@@ -14,7 +14,8 @@ public class BookingMapper {
     public Booking toModel(BookingEntity booking, TrainingLanguage language) {
         return new Booking(booking.getId(), booking.getStudent().getId(), booking.getTraining().getId(),
                 booking.getStatus(), booking.getAttendance(), booking.getCreatedAt(), booking.getUpdatedAt(),
-                trainingMapper.toModel(booking.getTraining(), language));
+                trainingMapper.toModel(booking.getTraining(), language), booking.getOriginalPrice(),
+                booking.getDiscountPurchaseId(), booking.getDiscountPercent(), booking.getPaidAmount());
     }
 
     public Attendee toAttendee(BookingEntity booking) {

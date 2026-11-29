@@ -3,6 +3,8 @@ package com.gymbooking.rewards.controller;
 import com.gymbooking.auth.model.User;
 import com.gymbooking.rewards.dto.PurchaseRequest;
 import com.gymbooking.rewards.model.RewardsSnapshot;
+import com.gymbooking.rewards.model.TrainerRewardsSnapshot;
+import jakarta.validation.constraints.Positive;
 import com.gymbooking.rewards.service.RewardsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +17,17 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 class RewardsController {
     private final RewardsService rewards;
+
+    @GetMapping("/my/trainers/{trainerId}")
+    TrainerRewardsSnapshot trainer(@AuthenticationPrincipal User student, @PathVariable @Positive long trainerId) {
+        return rewards.my(student,trainerId);
+    }
+
+    @PostMapping("/my/trainers/{trainerId}/purchases")
+    TrainerRewardsSnapshot purchaseForTrainer(@AuthenticationPrincipal User student, @PathVariable @Positive long trainerId,
+                                               @Valid @RequestBody PurchaseRequest request) {
+        return rewards.purchase(student,trainerId,request);
+    }
 
     @GetMapping("/my")
     RewardsSnapshot my(@AuthenticationPrincipal User student) {

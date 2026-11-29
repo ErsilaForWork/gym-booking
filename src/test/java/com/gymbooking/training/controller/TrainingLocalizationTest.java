@@ -1,5 +1,7 @@
 package com.gymbooking.training.controller;
 
+import com.gymbooking.payment.service.BookingPaymentService;
+
 import com.gymbooking.auth.model.*;
 import com.gymbooking.auth.repository.UserRepository;
 import com.gymbooking.common.GlobalExceptionHandler;
@@ -55,7 +57,7 @@ class TrainingLocalizationTest {
     void setUp() {
         var mapper = new TrainingMapper();
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        var service = new TrainingService(trainings, bookings, users, mapper, new BookingMapper(mapper), rewards, clock);
+        var service = new TrainingService(trainings, bookings, users, mapper, new BookingMapper(mapper), rewards, clock, mock(com.gymbooking.payment.service.BookingPaymentService.class, withSettings().mockMaker(org.mockito.MockMakers.SUBCLASS)));
         var trainers = new TrainerCatalogService(users, reviews, trainings, mapper, new FeedbackMapper(), clock);
         mvc = MockMvcBuilders.standaloneSetup(new TrainingController(service), new BookingController(service),
                         new TrainerCatalogController(trainers))
@@ -64,8 +66,9 @@ class TrainingLocalizationTest {
                     public boolean supportsParameter(MethodParameter p) { return p.getParameterType() == User.class; }
                     public Object resolveArgument(MethodParameter p, ModelAndViewContainer c,
                             NativeWebRequest r, WebDataBinderFactory b) {
-                        return new User(8, "trainer@test.test", "Имя", "Фамилия", "trainer",
-                                UserRole.TRAINER, true, NOW, NOW);
+                        boolean student = p.getContainingClass() == BookingController.class;
+                        return new User(student ? 9 : 8, "user@test.test", "Имя", "Фамилия", "nickname",
+                                student ? UserRole.STUDENT : UserRole.TRAINER, true, NOW, NOW);
                     }
                 }).build();
         training = TrainingEntity.builder().id(42L).trainerId(8).title("ru title").titleKk("kk title").titleEn("en title")
@@ -73,15 +76,15 @@ class TrainingLocalizationTest {
                 .description("ru description").descriptionKk("kk description").descriptionEn("en description")
                 .startTime(NOW.plusSeconds(3600)).endTime(NOW.plusSeconds(7200)).maxCapacity(10)
                 .status(TrainingStatus.OPEN).createdAt(NOW).updatedAt(NOW).build();
-        var student = UserEntity.builder().id(8L).build();
+        var student = UserEntity.builder().id(9L).build();
         var booking = BookingEntity.builder().id(17L).student(student).training(training)
                 .status(BookingStatus.CONFIRMED).createdAt(NOW).updatedAt(NOW).build();
         when(trainings.findById(42L)).thenReturn(Optional.of(training));
         when(trainings.findLockedById(42L)).thenReturn(Optional.of(training));
         when(trainings.catalog(any(), any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(training)));
         when(trainings.findByTrainerId(eq(8L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(training)));
-        when(bookings.findByStudentId(eq(8L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(booking)));
-        when(users.getReferenceById(8L)).thenReturn(student);
+        when(bookings.findByStudentId(eq(9L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(booking)));
+        when(users.getReferenceById(9L)).thenReturn(student);
         when(bookings.save(any())).thenAnswer(call -> {
             BookingEntity value = call.getArgument(0);
             ReflectionTestUtils.setField(value, "id", 17L);
@@ -208,7 +211,7 @@ class TrainingLocalizationTest {
         assertEquals(200, completed.status);
         assertEquals("COMPLETED", completed.body.path("status").asText());
         assertEquals(lang + " title", completed.body.path("title").asText());
-        verify(rewards).awardAttendance(List.of());
+        verify(rewards).awardAttendance(8L, List.of());
         training.cancel(NOW.minusSeconds(1));
         var cancelled = call("PATCH /trainings/42/cancel", lang, null);
         assertEquals(200, cancelled.status);

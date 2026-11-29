@@ -15,6 +15,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.math.BigDecimal;
+import com.gymbooking.payment.service.Money;
 
 @Entity
 @Getter
@@ -68,6 +70,14 @@ public class TrainingEntity {
 
     @Column(nullable = false)
     private int bookedCount;
+
+    @Builder.Default
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal price = Money.ZERO;
+
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean rewardsEnabled = true;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

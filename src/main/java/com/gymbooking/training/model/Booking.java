@@ -14,4 +14,8 @@ public class Booking {
     Instant createdAt;
     Instant updatedAt;
     Training training;
+    java.math.BigDecimal originalPrice;
+    Long discountPurchaseId;
+    int discountPercent;
+    java.math.BigDecimal paidAmount;
 }

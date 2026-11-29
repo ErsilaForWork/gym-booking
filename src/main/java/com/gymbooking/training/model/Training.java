@@ -18,4 +18,6 @@ public class Training {
     TrainingStatus status;
     Instant createdAt;
     Instant updatedAt;
+    java.math.BigDecimal price;
+    boolean rewardsEnabled;
 }

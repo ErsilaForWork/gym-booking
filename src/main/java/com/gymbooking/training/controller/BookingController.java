@@ -5,6 +5,9 @@ import com.gymbooking.common.PageRequest;
 import com.gymbooking.common.PageResponse;
 import com.gymbooking.training.model.Booking;
 import com.gymbooking.training.service.TrainingService;
+import com.gymbooking.training.dto.BookTrainingRequest;
+import com.gymbooking.payment.model.BookingQuote;
+import org.springframework.web.bind.annotation.RequestBody;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +33,15 @@ class BookingController {
     @PostMapping("/trainings/{id}/bookings")
     @ResponseStatus(HttpStatus.CREATED)
     Booking book(@AuthenticationPrincipal User student, @PathVariable @Positive long id,
-                 @RequestParam(required = false) String lang) {
-        return trainings.book(student, id, lang);
+                 @RequestParam(required = false) String lang,
+                 @Valid @RequestBody(required = false) BookTrainingRequest request) {
+        return trainings.book(student, id, lang, request == null ? null : request.discountPurchaseId());
+    }
+
+    @PostMapping("/trainings/{id}/bookings/quote")
+    BookingQuote quote(@AuthenticationPrincipal User student, @PathVariable @Positive long id,
+                       @Valid @RequestBody(required = false) BookTrainingRequest request) {
+        return trainings.quote(student,id,request == null ? null : request.discountPurchaseId());
     }
 
     @DeleteMapping("/bookings/{bookingId}")

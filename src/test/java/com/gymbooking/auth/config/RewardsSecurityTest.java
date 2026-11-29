@@ -83,6 +83,26 @@ class RewardsSecurityTest {
         }
     }
 
+    @Test
+    void paymentRoutesEnforceVerifiedRoles() throws Exception {
+        Map<String,Set<UserRole>> routes=Map.of(
+                "GET /api/v1/wallet/my",Set.of(UserRole.STUDENT,UserRole.TRAINER),
+                "POST /api/v1/wallet/my/top-ups",Set.of(UserRole.STUDENT),
+                "POST /api/v1/wallet/my/withdrawals",Set.of(UserRole.TRAINER),
+                "POST /api/v1/trainings/42/bookings/quote",Set.of(UserRole.STUDENT),
+                "POST /api/v1/trainings/42/bookings",Set.of(UserRole.STUDENT),
+                "GET /api/v1/rewards/my/trainers/8",Set.of(UserRole.STUDENT));
+        for(var entry:routes.entrySet()) {
+            String[] route=entry.getKey().split(" ");
+            assertRequest(filter,users,decoder,route[0],route[1],null,401,"AUTHENTICATION_REQUIRED");
+            for(var role:UserRole.values()) {
+                assertRequest(filter,users,decoder,route[0],route[1],UserEntity.builder().id(9L).role(role).verified(false).build(),403,"EMAIL_NOT_VERIFIED");
+                boolean allowed=entry.getValue().contains(role);
+                assertRequest(filter,users,decoder,route[0],route[1],UserEntity.builder().id(9L).role(role).verified(true).build(),allowed?200:403,allowed?null:"ACCESS_DENIED");
+            }
+        }
+    }
+
     private void assertRequest(Filter filter, UserRepository users, JwtDecoder decoder, String method,
                                String path, UserEntity user, int expected, String code) throws Exception {
         SecurityContextHolder.clearContext();

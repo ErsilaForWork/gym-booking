@@ -36,7 +36,7 @@ class RewardsServiceTest {
     private final Map<Long, RewardBalanceEntity> storedBalances = new HashMap<>();
     private final List<RewardPurchaseEntity> storedPurchases = new ArrayList<>();
     private final RewardsService service = new RewardsService(users, balances, purchases,
-            new DiscountCatalog(), Clock.fixed(NOW, ZoneOffset.UTC));
+            new DiscountCatalog(), Clock.fixed(NOW, ZoneOffset.UTC), mock(TrainerRewardBalanceRepository.class), mock(TrainerDiscountRepository.class));
     private final User student = user(9, UserRole.STUDENT, true);
 
     @BeforeEach

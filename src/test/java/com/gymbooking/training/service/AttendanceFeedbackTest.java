@@ -1,5 +1,7 @@
 package com.gymbooking.training.service;
 
+import com.gymbooking.payment.service.BookingPaymentService;
+
 import com.gymbooking.auth.model.User;
 import com.gymbooking.auth.model.UserEntity;
 import com.gymbooking.auth.model.UserRole;
@@ -39,7 +41,7 @@ class AttendanceFeedbackTest {
     private final TrainingService trainings = new TrainingService(trainingRepository, bookings, users,
             new TrainingMapper(), new BookingMapper(new TrainingMapper()),
             mock(com.gymbooking.rewards.service.RewardsService.class, withSettings().mockMaker(MockMakers.SUBCLASS)),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), mock(com.gymbooking.payment.service.BookingPaymentService.class, withSettings().mockMaker(org.mockito.MockMakers.SUBCLASS)));
     private final TrainingFeedbackService service = new TrainingFeedbackService(trainings, bookings, feedbacks,
             users, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
     private final User student = new User(9, "student@example.test", "First", "Last", "Nick",

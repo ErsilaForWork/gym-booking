@@ -1,5 +1,7 @@
 package com.gymbooking.training.service;
 
+import com.gymbooking.payment.service.BookingPaymentService;
+
 import com.gymbooking.auth.model.User;
 import com.gymbooking.auth.model.UserEntity;
 import com.gymbooking.auth.model.UserRole;
@@ -163,7 +165,7 @@ class TrainingAttendanceTest {
         assertEquals(START.minusSeconds(10), roster.get(0).getUpdatedAt());
         assertEquals(END, service(END.plusSeconds(300)).complete(actor, 42, null).getUpdatedAt());
         verify(bookings, times(1)).findByTrainingIdAndStatusAndAttendance(42, BookingStatus.CONFIRMED, AttendanceStatus.NOT_MARKED);
-        verify(rewards, times(1)).awardAttendance(List.of(100L, 101L, 102L, 103L, 104L, 105L));
+        verify(rewards, times(1)).awardAttendance(8L, List.of(100L, 101L, 102L, 103L, 104L, 105L));
         assertThrows(ConflictException.class,
                 () -> service(END).markAttendance(owner(), 42, 20, AttendanceStatus.ABSENT));
     }
@@ -225,7 +227,7 @@ class TrainingAttendanceTest {
 
     private TrainingService service(Instant now) {
         return new TrainingService(trainings, bookings, users, trainingMapper, bookingMapper, rewards,
-                Clock.fixed(now, ZoneOffset.UTC));
+                Clock.fixed(now, ZoneOffset.UTC), mock(com.gymbooking.payment.service.BookingPaymentService.class, withSettings().mockMaker(org.mockito.MockMakers.SUBCLASS)));
     }
 
     @Test
@@ -243,7 +245,7 @@ class TrainingAttendanceTest {
                 .thenAnswer(call -> roster.stream().filter(b -> b.getStatus() == BookingStatus.CONFIRMED
                         && b.getAttendance() == AttendanceStatus.PRESENT).toList());
         service(END).complete(owner(), 42, null);
-        verify(rewards).awardAttendance(List.of(10L));
+        verify(rewards).awardAttendance(8L, List.of(10L));
     }
 
     @Test
@@ -252,7 +254,7 @@ class TrainingAttendanceTest {
                 .thenReturn(List.of(booking(18, 10, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT),
                         booking(19, 11, BookingStatus.CONFIRMED, AttendanceStatus.PRESENT)));
         doThrow(new IllegalStateException("second student's write failed"))
-                .when(rewards).awardAttendance(List.of(10L, 11L));
+                .when(rewards).awardAttendance(8L, List.of(10L, 11L));
         var manager = mock(org.springframework.transaction.PlatformTransactionManager.class);
         var status = mock(org.springframework.transaction.TransactionStatus.class);
         when(manager.getTransaction(any())).thenReturn(status);

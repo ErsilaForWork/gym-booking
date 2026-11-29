@@ -23,6 +23,7 @@ public class TrainingMapper {
         };
         return new Training(training.getId(), training.getTrainerId(), title, description,
                 location, training.getStartTime(), training.getEndTime(), training.getMaxCapacity(),
-                training.getBookedCount(), training.getStatus(), training.getCreatedAt(), training.getUpdatedAt());
+                training.getBookedCount(), training.getStatus(), training.getCreatedAt(), training.getUpdatedAt(),
+                training.getPrice(), training.isRewardsEnabled());
     }
 }

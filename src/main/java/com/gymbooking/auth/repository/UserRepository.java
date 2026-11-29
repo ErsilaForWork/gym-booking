@@ -18,8 +18,10 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 
     boolean existsByIdAndRoleAndVerifiedTrue(long id, UserRole role);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<UserEntity> findLockedById(long id);
+    // Serialize balance/profile writes without conflicting with FK KEY SHARE locks.
+    // IDs never change; FOR UPDATE would unnecessarily block inserts referencing a trainer.
+    @Query(value = "select * from users where id = :id for no key update", nativeQuery = true)
+    Optional<UserEntity> findLockedById(@Param("id") long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<UserEntity> findLockedByEmail(String email);

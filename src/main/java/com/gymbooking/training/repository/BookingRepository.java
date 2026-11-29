@@ -18,6 +18,8 @@ import java.util.List;
 public interface BookingRepository extends JpaRepository<BookingEntity, Long> {
     boolean existsByTrainingIdAndStudentIdAndStatus(long trainingId, long studentId, BookingStatus status);
 
+    List<BookingEntity> findByTrainingIdAndStatus(long trainingId, BookingStatus status);
+
     Optional<BookingEntity> findByTrainingIdAndStudentIdAndStatus(long trainingId, long studentId, BookingStatus status);
 
     List<BookingEntity> findByTrainingIdAndStatusAndAttendance(long trainingId, BookingStatus status,
