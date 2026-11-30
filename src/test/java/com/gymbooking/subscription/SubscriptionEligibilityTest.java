@@ -47,6 +47,79 @@ class SubscriptionEligibilityTest {
         assertCode(NOW.plusSeconds(86400),training,"SUBSCRIPTION_EXHAUSTED",0);
     }
 
+    @Test void quoteWithoutSubscriptionDoesNotAccessRepositories() {
+        assertNull(service.validateQuote(student, training, null));
+        verifyNoInteractions(subscriptions, usages, users, payments, walletService);
+    }
+
+    @Test void reservationWithoutSubscriptionDoesNotAllocateASession() {
+        assertNull(service.reserve(student, training, null, 101L, NOW));
+        verifyNoInteractions(subscriptions, usages, users, payments, walletService);
+    }
+
+    @Test void eligibleQuoteLeavesSessionsAndPaymentsUntouched() {
+        var subscription = subscription(8, 9, NOW.plusSeconds(7200), 2);
+        when(subscriptions.findByIdAndStudentId(44L, 9L)).thenReturn(Optional.of(subscription));
+
+        var quote = service.validateQuote(student, training, 44L);
+
+        assertEquals(44L, quote.id());
+        assertEquals(SubscriptionStatus.ACTIVE, quote.status());
+        assertEquals(2, quote.remainingSessions());
+        assertEquals(2, subscription.getRemainingSessions());
+        verifyNoInteractions(usages, users, payments, walletService);
+    }
+
+    @Test void trainingStartingJustBeforeExpiryIsEligible() {
+        Instant expiresAt = NOW.plusSeconds(7200);
+        var subscription = subscription(8, 9, expiresAt, 1);
+        when(subscriptions.findByIdAndStudentId(44L, 9L)).thenReturn(Optional.of(subscription));
+
+        var quote = service.validateQuote(student, training(8, expiresAt.minusNanos(1000)), 44L);
+
+        assertEquals(expiresAt, quote.expiresAt());
+        assertEquals(SubscriptionStatus.ACTIVE, quote.status());
+    }
+
+    @Test void verifiedTrainerCannotGetStudentSubscriptionQuote() {
+        User trainer = user(8, UserRole.TRAINER, true);
+
+        var error = assertThrows(ForbiddenException.class, () -> service.validateQuote(trainer, training, 44L));
+
+        assertEquals("ACCESS_DENIED", error.getCode());
+        verifyNoInteractions(subscriptions, usages, users, payments);
+    }
+
+    @Test void detailOnlyLooksUpSubscriptionsOwnedByCurrentStudent() {
+        when(subscriptions.findByIdAndStudentId(44L, 9L)).thenReturn(Optional.empty());
+
+        var error = assertThrows(EntityNotFoundException.class, () -> service.detail(student, 44L));
+
+        assertEquals("NOT_FOUND", error.getCode());
+        verify(subscriptions).findByIdAndStudentId(44L, 9L);
+        verifyNoMoreInteractions(subscriptions);
+    }
+
+    @Test void releasingBookingWithoutSubscriptionUsageDoesNothing() {
+        when(usages.findReferenceByBookingId(101L)).thenReturn(Optional.empty());
+
+        service.releaseBooking(101L);
+
+        verify(usages).findReferenceByBookingId(101L);
+        verifyNoMoreInteractions(usages);
+        verifyNoInteractions(subscriptions, users, payments, walletService);
+    }
+
+    @Test void affectedTrainingUsersAreDeduplicatedAcrossReservedUsages() {
+        when(usages.findReferencesByTrainingIdAndStatus(10L, SubscriptionUsageStatus.RESERVED))
+                .thenReturn(List.of(new UsageReference(101, 9, 8), new UsageReference(102, 12, 8)));
+
+        List<Long> userIds = service.affectedTrainingUserIds(10L);
+
+        assertEquals(3, userIds.size());
+        assertEquals(Set.of(8L, 9L, 12L), new HashSet<>(userIds));
+    }
+
     @Test void subscriptionForAnotherTrainerCannotBeUsed() {
         assertCode(NOW.plusSeconds(86400),training(7,NOW.plusSeconds(3600)),
                 "SUBSCRIPTION_TRAINER_MISMATCH");

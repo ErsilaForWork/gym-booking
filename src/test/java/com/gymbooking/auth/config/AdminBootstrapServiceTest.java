@@ -38,7 +38,7 @@ class AdminBootstrapServiceTest {
     }
 
     @BeforeEach
-    void reset() {
+    void resetFixtures() {
         reset(users);
         properties.setInitialAdminEmail("");
         properties.setInitialAdminPassword("");
