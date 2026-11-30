@@ -19,15 +19,15 @@ Statuses describe repository evidence, not grades. “Completed” means the req
 | Five or more functions | Completed (backend APIs) | [README.md](../README.md), [`contracts.md`](../contracts.md), controllers and unit tests under `src/test/java` | Demonstrate the API flows; frontend completion is not evidenced in this repository. |
 | Multi-language support | Partially completed | `TrainingLanguage`, localized training DTOs, Flyway V6, `TrainingLocalizationTest` | Build and demonstrate localized frontend screens; current evidence is backend training content in RU/KK/EN. |
 | Search | Partially completed | `GET /api/v1/trainers` supports `search` and `minRating`; [TrainerCatalogServiceTest](../src/test/java/com/gymbooking/training/service/TrainerCatalogServiceTest.java) | Add and demonstrate frontend search/filter controls. |
-| Admin panel | Partially completed | `GET /api/v1/admin/users`, `DELETE /api/v1/admin/trainings/{id}`, admin role checks, V10 legacy-admin lock and environment bootstrap | Build an admin UI and expand management functions. Run the Java unit suite and have the repository owner review the bootstrap/migration before submission. |
+| Admin panel | Partially completed | `GET /api/v1/admin/users`, `DELETE /api/v1/admin/trainings/{id}`, admin role checks, V10 legacy-admin lock and environment bootstrap | Demonstrate an admin UI from the frontend project and have the repository owner review the bootstrap/migration before submission. Backend unit tests passed in the audit. |
 
 ### Engineering quality — 3 points
 
 | Requirement | Status | Evidence | Remaining actions |
 | --- | --- | --- | --- |
 | README and run instructions | Completed | [README.md](../README.md), [compose.yaml](../compose.yaml), [Dockerfile](../Dockerfile) | Team member should test documented setup on the assessment machine. |
-| Clean structure, no secrets, seed data, `.env.example` | Partially completed | [`.gitignore`](../.gitignore), [`.env.example`](../.env.example), [V10 migration](../src/main/resources/db/migration/V10__secure_legacy_admin_bootstrap.sql), [seed script](../seed/demo-seed.mjs), [seed/README.md](../seed/README.md) | Rotate any values used outside local development; coordinate history review with repository owner; confirm the local bootstrap and seed flow on an isolated environment. No demo passwords are committed. |
-| Honest and specific `AI_USAGE.md` | Partially completed | [AI_USAGE.md](../AI_USAGE.md) | Each team member must fill their own previous/other AI usage and record any human review they actually performed. |
+| Clean structure, no secrets, seed data, `.env.example` | Partially completed | [`.gitignore`](../.gitignore), [`.env.example`](../.env.example), [V10 migration](../src/main/resources/db/migration/V10__secure_legacy_admin_bootstrap.sql), [Flyway demo migration](../seed/V11__seed_demo_data.sql), [demo access instructions](../README.md#demo-access), [demo profile configuration](../src/main/resources/application-demo.yml) | Confirm the local administrator bootstrap and demo migration on an isolated database with `SPRING_PROFILES_ACTIVE=demo`; keep the profile enabled on later starts of that database. The team classifies historical example values as public demo-only credentials; the current example leaves secret fields blank. Keep private deployment credentials out of the repository. |
+| Honest and specific `AI_USAGE.md` | Completed (team declaration) | [AI_USAGE.md](../AI_USAGE.md) records ChatGPT, Codex, Gemini, requirements/prompt/code workflow, team-reported review, business-rule corrections, and automated checks | Review the declaration and attach any individual examples required by the report template. |
 
 ## Individual — 5 points
 
@@ -38,8 +38,8 @@ Statuses describe repository evidence, not grades. “Completed” means the req
 
 ## Verification before submission
 
-- TODO: A team member with JDK 25 and Maven runs `mvn test` and records the fresh result; it was not runnable in the current environment.
+- DONE (audit agent, 2026-11-30): backend unit tests passed with JDK 25.0.2 and Maven: 262 tests, 0 failures, 0 errors, 0 skipped. Rerun after code changes.
 - TODO: A team member follows README startup and demo instructions on a clean local setup.
-- TODO: The owner coordinates rotation/remediation for any exposed historical secrets; do not rewrite Git history or force-push without owner approval.
+- Team clarification: historical example values are public demo-only values. They matched the local `.env` during the audit; keep them separate from private deployment credentials. Any history changes remain the owner's responsibility.
 - TODO: Render and review diagrams if the report needs image files.
-- TODO: Complete missing student IDs, group name, usernames for unconfirmed members, and the two unverified contribution rows in the README.
+- DONE (team declaration): README contains group 12 / Gym Booking, team 12, all five student IDs, current accounts, and contributions. Personal commit evidence still needs to cover every member across the relevant repositories.

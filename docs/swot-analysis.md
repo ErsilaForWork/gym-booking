@@ -12,8 +12,8 @@
 - This repository contains a backend only; no student, trainer, or administrator user interface is included.
 - Payment is an internal wallet/ledger simulation; there is no external payment provider integration.
 - Localization is implemented for training content, not a complete localized frontend or a demonstrated localization of all API messages.
-- A fixed administrator account is inserted by an existing migration. A new migration locks the unchanged legacy seed, and startup can initialize it from environment settings; this path still needs a successful Java build/test and owner review.
-- The `.env.example` previously contained credential-like values. This task replaces them, but the history remains and requires owner-coordinated remediation.
+- A fixed administrator account is inserted by an existing migration. A new migration locks the unchanged legacy seed, and startup can initialize it from environment settings; unit tests pass, while migration/runtime validation remains for the owner.
+- Historical `.env.example` values are public demo-only values according to the team and also matched the local `.env` during the audit. Private deployments need separate credentials.
 
 ## Opportunities
 

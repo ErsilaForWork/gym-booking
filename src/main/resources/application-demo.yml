@@ -1,0 +1,7 @@
+# Keep this profile enabled on databases that have applied the demo migration:
+# Flyway must still be able to resolve its recorded checksum on later startups.
+spring:
+  flyway:
+    locations:
+      - classpath:db/migration
+      - classpath:seed
