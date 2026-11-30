@@ -109,8 +109,9 @@ public class AuthService {
     public User login(LoginRequest request) {
         validatePasswordBytes(request.getPassword());
         UserEntity account = users.findByEmail(normalizeEmail(request.getEmail())).orElse(null);
-        String hash = account == null ? dummyHash : account.getPasswordHash();
-        if (!passwords.matches(request.getPassword(), hash) || account == null) {
+        boolean bootstrapLocked = account != null && account.isAdminBootstrapRequired();
+        String hash = account == null || bootstrapLocked ? dummyHash : account.getPasswordHash();
+        if (!passwords.matches(request.getPassword(), hash) || account == null || bootstrapLocked) {
             log.warn("Rejected sign-in because the credentials did not match");
             throw new InvalidCredentialsException();
         }

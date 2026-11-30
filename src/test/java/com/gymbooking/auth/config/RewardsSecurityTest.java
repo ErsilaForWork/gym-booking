@@ -103,6 +103,26 @@ class RewardsSecurityTest {
         }
     }
 
+    @Test
+    void administratorRoutesRequireAnAuthenticatedAdministrator() throws Exception {
+        Map<String, String> routes = Map.of(
+                "GET /api/v1/admin/users", "GET",
+                "DELETE /api/v1/admin/trainings/42", "DELETE");
+        for (String route : routes.keySet()) {
+            String[] parts = route.split(" ", 2);
+            assertRequest(filter, users, decoder, parts[0], parts[1], null, 401, "AUTHENTICATION_REQUIRED");
+            for (UserRole role : UserRole.values()) {
+                assertRequest(filter, users, decoder, parts[0], parts[1],
+                        UserEntity.builder().id(9L).role(role).verified(false).build(),
+                        403, "EMAIL_NOT_VERIFIED");
+                boolean allowed = role == UserRole.ADMIN;
+                assertRequest(filter, users, decoder, parts[0], parts[1],
+                        UserEntity.builder().id(9L).role(role).verified(true).build(),
+                        allowed ? 200 : 403, allowed ? null : "ACCESS_DENIED");
+            }
+        }
+    }
+
     private void assertRequest(Filter filter, UserRepository users, JwtDecoder decoder, String method,
                                String path, UserEntity user, int expected, String code) throws Exception {
         SecurityContextHolder.clearContext();

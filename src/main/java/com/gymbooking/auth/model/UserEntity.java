@@ -24,6 +24,8 @@ import java.util.Objects;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "users")
 public class UserEntity {
+    public static final String ADMIN_BOOTSTRAP_REQUIRED_HASH = "!ADMIN_BOOTSTRAP_REQUIRED!";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -63,6 +65,20 @@ public class UserEntity {
 
     public void changePasswordHash(String hash, Instant now) {
         passwordHash = hash;
+        updatedAt = now;
+    }
+
+    public boolean isAdminBootstrapRequired() {
+        return role == UserRole.ADMIN && ADMIN_BOOTSTRAP_REQUIRED_HASH.equals(passwordHash);
+    }
+
+    public void initializeAdminCredentials(String email, String hash, Instant now) {
+        if (!isAdminBootstrapRequired()) {
+            throw new IllegalStateException("Administrator credentials can only be initialized once.");
+        }
+        this.email = Objects.requireNonNull(email);
+        passwordHash = Objects.requireNonNull(hash);
+        verified = true;
         updatedAt = now;
     }
 

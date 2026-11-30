@@ -1,0 +1,13 @@
+# Competitor analysis
+
+This is a preliminary comparison of public product positioning, not a feature-by-feature independent evaluation. Vendor pages are marketing material. Claims, availability in Kazakhstan, language support, prices, fees, and service terms must be rechecked before they are presented as verified facts.
+
+| Competitor | Publicly described strengths | Weaknesses / questions to validate | Difference from this project |
+| --- | --- | --- | --- |
+| [Mindbody](https://www.mindbodyonline.com/business) | Its official business page describes client booking through its app and branded experiences, scheduling, payments, marketing, reporting, and staff management. | The cited page does not establish a weakness. Verify pricing, onboarding effort, local availability, data/export terms, and whether Russian/Kazakh workflows meet this project's use case. These are evaluation questions, not asserted defects. | Gym Booking is currently a small backend API focused on trainer profiles, multilingual training details, bookings, and subscriptions. It has no comparable client UI, marketing suite, external payment processing, or reporting product. |
+| [GymMaster](https://www.gymmaster.com/) | Its official site presents membership management, online bookings, billing, point of sale, mobile tools, automation, and integrated 24/7 access control. | The public page does not prove a weakness. Confirm actual pricing, supported hardware and regions, integration limits, and the level of configuration needed for a small local gym. No claim about customer satisfaction or cost is made here. | Gym Booking does not manage door access, POS, gym-wide membership administration, or automated marketing. Its implemented scope instead includes trainer-led sessions, per-trainer subscription plans, and a backend wallet. |
+| [ClassPass for partners](https://classpass.com/partners) | Its partner page positions ClassPass as a channel for discovery and filling available class/appointment capacity, and describes integrations with booking systems. | The cited page does not establish a weakness. Verify partner eligibility, local demand, commercial terms, capacity controls, and data ownership before comparison. These are open questions, not stated shortcomings. | ClassPass is described here as a partner/customer-acquisition channel, while Gym Booking is a booking backend. Gym Booking has no marketplace reach or partner integrations. |
+
+## Sources and verification
+
+Official vendor pages above were consulted on 2026-11-30. Their claims are not independently audited. Recheck each source and add independent evidence (such as current pricing/terms or a documented product trial) before making stronger claims about competitor limitations.

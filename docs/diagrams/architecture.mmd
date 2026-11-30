@@ -1,0 +1,30 @@
+flowchart LR
+    Browser["Frontend / browser<br/>External integration boundary<br/>Not included in this repository"]
+    ApiClient["Postman or another API client<br/>Development and demonstration"]
+
+    subgraph Backend["Gym Booking System — Spring Boot monolith"]
+        Security["Spring Security filters<br/>JWT cookie authentication<br/>Role authorization"]
+        Controllers["REST controllers<br/>/api/v1"]
+        Services["Application services<br/>Validation, business rules,<br/>transactions"]
+        Repositories["Spring Data JPA repositories"]
+        Flyway["Flyway migrations"]
+        Mailer["Spring Mail"]
+        AdminBootstrap["One-time administrator bootstrap<br/>Environment configuration"]
+        Wallet["Internal wallet and payment ledger<br/>No external payment gateway"]
+        Security --> Controllers
+        Security --> Repositories
+        Controllers --> Services
+        Services --> Repositories
+        Services --> Wallet
+        Services --> Mailer
+        AdminBootstrap --> Repositories
+        Flyway --> Database
+    end
+
+    Database[("PostgreSQL 17")]
+    Smtp["SMTP service<br/>Mailpit in local Compose"]
+
+    Browser -. "HTTP API / jwt_token cookie" .-> Security
+    ApiClient --> Security
+    Repositories --> Database
+    Mailer --> Smtp

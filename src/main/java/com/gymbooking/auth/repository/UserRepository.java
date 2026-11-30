@@ -16,6 +16,9 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
     Optional<UserEntity> findByEmail(String email);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<UserEntity> findFirstByRoleAndPasswordHash(UserRole role, String passwordHash);
+
     boolean existsByIdAndRoleAndVerifiedTrue(long id, UserRole role);
 
     // Serialize balance/profile writes without conflicting with FK KEY SHARE locks.

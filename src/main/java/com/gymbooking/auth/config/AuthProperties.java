@@ -13,4 +13,6 @@ public class AuthProperties {
     private String publicBaseUrl;
     private String allowedOrigins;
     private String mailFrom;
+    private String initialAdminEmail;
+    private String initialAdminPassword;
 }
